@@ -1,0 +1,17 @@
+# CamMac Studio
+__pycache__/
+*.py[cod]
+*.pyo
+.DS_Store
+
+# Binarios compilados localmente (gerados por swiftc ao abrir)
+bin/
+
+# Midias locais, capturas, logs e relatorios de rede
+captures/
+downloads/
+*.pcap
+*.jsonl
+*.log
+camera_report.json
+camera_report.txt

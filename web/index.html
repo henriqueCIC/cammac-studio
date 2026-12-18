@@ -1,0 +1,2366 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Câmera Mac — Studio</title>
+  <style>
+    :root {
+      --bg: #090c11;
+      --surface: #121721;
+      --surface-2: #192130;
+      --surface-3: #212c3f;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #eef3f9;
+      --muted: #8c99ad;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --purple: #8b5cf6;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(900px 420px at 15% -10%, rgba(59, 130, 246, 0.12), transparent 60%),
+        radial-gradient(700px 380px at 90% -10%, rgba(139, 92, 246, 0.08), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(15, 20, 29, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #6366f1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+    }
+    .status-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 2px;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.65);
+      flex-shrink: 0;
+    }
+    .dot.ok {
+      background: var(--green);
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.75);
+    }
+    .dot.warn {
+      background: var(--amber);
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+    }
+    .brand h1 {
+      font-size: 15px;
+      margin: 0;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    nav {
+      display: flex;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      padding: 4px;
+      border-radius: 11px;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.16s ease;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: var(--surface-3);
+      color: #fff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    }
+    .actions-top {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    button.btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    button.btn:hover { background: var(--surface-3); border-color: var(--border-strong); }
+    button.btn.primary {
+      background: linear-gradient(180deg, #3b82f6, #2563eb);
+      border-color: rgba(96, 165, 250, 0.4);
+      color: #fff;
+    }
+    button.btn.primary:hover { filter: brightness(1.08); }
+    button.btn.accent-purple {
+      background: rgba(139, 92, 246, 0.16);
+      border-color: rgba(139, 92, 246, 0.42);
+      color: #ddd6fe;
+    }
+    button.btn.accent-purple:hover { background: rgba(139, 92, 246, 0.26); }
+    button.btn.danger {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+    button.btn.danger:hover { background: rgba(239, 68, 68, 0.25); }
+    button.btn.sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    button.btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+      filter: none;
+    }
+    main {
+      flex: 1;
+      max-width: 1180px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 22px;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+    }
+    .live-stage {
+      position: relative;
+      background: radial-gradient(circle at center, #111827 0%, #05070b 100%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      aspect-ratio: 16 / 9;
+      max-height: 68vh;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+    }
+    .live-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+    .live-placeholder {
+      text-align: center;
+      padding: 28px;
+      color: var(--muted);
+      max-width: 480px;
+    }
+    .live-placeholder strong { color: var(--text); display: block; margin-bottom: 8px; font-size: 16px; }
+    .badge-live {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      background: rgba(9, 12, 17, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .controls-bar {
+      margin-top: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .controls-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .seg-filter.active, .seg-sort.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .file-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+      gap: 14px;
+    }
+    .file-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .file-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-strong);
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.34);
+    }
+    .thumb-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: #070a0f;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .thumb-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+      transition: transform 0.25s ease;
+    }
+    .thumb-box:hover .thumb-img.loaded { transform: scale(1.03); }
+    .thumb-img.loaded { display: block; }
+    .thumb-placeholder {
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+      padding: 10px;
+    }
+    .thumb-top-pill {
+      position: absolute;
+      top: 7px;
+      left: 7px;
+      background: rgba(9, 12, 17, 0.78);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #dce6f5;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .thumb-top-pill.hd {
+      background: rgba(34, 197, 94, 0.22);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+    .thumb-tag {
+      position: absolute;
+      bottom: 7px;
+      right: 7px;
+      background: rgba(9, 12, 17, 0.82);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #eef3f9;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .thumb-play {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 42px;
+      height: 42px;
+      border-radius: 999px;
+      background: rgba(9, 12, 17, 0.72);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      color: #fff;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-left: 2px;
+      pointer-events: none;
+      transition: transform 0.16s ease, background 0.16s ease;
+    }
+    .thumb-box:hover .thumb-play {
+      transform: translate(-50%, -50%) scale(1.08);
+      background: rgba(37, 99, 235, 0.88);
+      border-color: rgba(255, 255, 255, 0.6);
+    }
+    .file-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .file-name {
+      font-weight: 600;
+      font-size: 13.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pill {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .pill.local {
+      background: rgba(34, 197, 94, 0.14);
+      border-color: rgba(34, 197, 94, 0.4);
+      color: #86efac;
+    }
+    .pill.enh {
+      background: rgba(139, 92, 246, 0.18);
+      border-color: rgba(139, 92, 246, 0.45);
+      color: #ddd6fe;
+    }
+    .file-specs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 9px;
+      padding: 7px 9px;
+    }
+    .spec-item { display: flex; flex-direction: column; gap: 2px; }
+    .spec-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    .spec-val {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .file-actions { display: flex; gap: 7px; }
+    .file-actions .btn { flex: 1; }
+    .setting-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-title { font-weight: 600; font-size: 14px; }
+    .setting-id { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .seg-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .seg-btn {
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .seg-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    pre.log-box {
+      background: #06090d;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      max-height: 58vh;
+      overflow: auto;
+      margin: 0;
+      color: #c9d1d9;
+      white-space: pre-wrap;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: rgba(25, 33, 48, 0.96);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-strong);
+      padding: 11px 15px;
+      border-radius: 11px;
+      font-size: 13px;
+      display: none;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      z-index: 80;
+    }
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 6, 10, 0.84);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 60;
+    }
+    .modal.open { display: flex; }
+    .modal-inner {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      max-width: 1120px;
+      width: 100%;
+      max-height: 92vh;
+      overflow-y: auto;
+      padding: 16px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 12px;
+    }
+    .modal-body video, .modal-body img.preview-media {
+      width: 100%;
+      max-height: 58vh;
+      border-radius: 10px;
+      background: #000;
+      display: block;
+    }
+    .studio-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 880px) {
+      .studio-layout { grid-template-columns: 1fr; }
+    }
+    .version-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      align-items: center;
+    }
+    .ver-pill {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .ver-pill.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .player-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .compare-stage {
+      position: relative;
+      width: 100%;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .compare-stage.side-by-side {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 4px;
+    }
+    .compare-label {
+      position: absolute;
+      top: 8px;
+      z-index: 4;
+      background: rgba(9, 12, 17, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .compare-overlay-vid {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+    .compare-divider {
+      position: absolute;
+      top: 0;
+      bottom: 36px;
+      width: 2px;
+      background: #60a5fa;
+      box-shadow: 0 0 8px rgba(59, 130, 246, 0.9);
+      z-index: 5;
+      pointer-events: none;
+    }
+    .preset-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .export-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .studio-panel {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .studio-badge {
+      font-size: 11px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(139, 92, 246, 0.14);
+      border: 1px solid rgba(139, 92, 246, 0.35);
+      color: #ddd6fe;
+    }
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text);
+    }
+    .slider-head span.val { color: #93c5fd; font-variant-numeric: tabular-nums; font-weight: 600; }
+    .slider-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .progress-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      background: rgba(59, 130, 246, 0.1);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      border-radius: 9px;
+      padding: 8px 10px;
+    }
+    .progress-wrap.open { display: flex; }
+    .progress-bar-bg {
+      width: 100%;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+      transition: width 0.25s ease;
+    }
+    .modal-toolbar {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .top-shell {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .global-task-bar {
+      display: none;
+      background: rgba(18, 25, 38, 0.96);
+      border-bottom: 1px solid rgba(59, 130, 246, 0.35);
+      padding: 10px 22px;
+      gap: 12px;
+      flex-direction: column;
+    }
+    .global-task-bar.open { display: flex; }
+    .global-task-bar.done {
+      border-bottom-color: rgba(34, 197, 94, 0.45);
+      background: rgba(14, 30, 22, 0.95);
+    }
+    .task-row-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      max-width: 1180px;
+      width: 100%;
+      margin: 0 auto;
+      font-size: 12.5px;
+    }
+    .task-bar-track {
+      max-width: 1180px;
+      width: 100%;
+      margin: 0 auto;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .wm-preview-mask-delogo {
+      position: absolute;
+      left: 0.6%;
+      bottom: 1.4%;
+      width: 18.5%;
+      height: 5.6%;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px dashed rgba(96, 165, 250, 0.8);
+      border-radius: 4px;
+      pointer-events: none;
+      z-index: 4;
+      display: none;
+    }
+    .wm-preview-mask-crop {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 8%;
+      background: rgba(0, 0, 0, 0.88);
+      border-top: 1px dashed rgba(245, 158, 11, 0.85);
+      pointer-events: none;
+      z-index: 4;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <svg style="position:absolute;width:0;height:0;pointer-events:none" aria-hidden="true">
+    <defs>
+      <filter id="svgSharpFilter">
+        <feConvolveMatrix id="svgSharpMatrix" order="3" kernelMatrix="0 0 0 0 1 0 0 0 0" preserveAlpha="true" />
+      </filter>
+    </defs>
+  </svg>
+  <div class="top-shell">
+  <header>
+    <div class="brand">
+      <div class="brand-icon">📷</div>
+      <div>
+        <h1>Câmera Mac</h1>
+        <div class="status-line">
+          <div id="statusDot" class="dot"></div>
+          <div id="statusText" class="sub">Verificando rede...</div>
+        </div>
+      </div>
+    </div>
+
+    <nav>
+      <button class="tab-btn active" data-tab="live">Ao Vivo</button>
+      <button class="tab-btn" data-tab="gallery">Galeria SD</button>
+      <button class="tab-btn" data-tab="settings">Configurações</button>
+      <button class="tab-btn" data-tab="logs">Logs</button>
+    </nav>
+
+    <div class="actions-top">
+      <span id="fwBadge" class="pill" style="display:none"></span>
+      <button id="btnConnect" class="btn primary">Conectar</button>
+    </div>
+  </header>
+
+  <div id="globalTaskBar" class="global-task-bar"></div>
+  </div>
+
+  <main>
+    <section id="tab-live" class="panel active">
+      <div class="live-stage">
+        <div id="liveBadge" class="badge-live" style="display:none">
+          <span class="dot ok" style="width:7px;height:7px"></span> AO VIVO · 960×540
+        </div>
+        <img id="liveImg" alt="Live stream da câmera" />
+        <div id="livePlaceholder" class="live-placeholder">
+          <strong>Visor Ao Vivo</strong>
+          <span id="liveHint">Conecte o Wi-Fi do MacBook na câmera (192.168.25.1) e clique em "Iniciar Live".</span>
+        </div>
+      </div>
+
+      <div class="controls-bar">
+        <div class="controls-group">
+          <button id="btnStartLive" class="btn primary">▶ Iniciar Live</button>
+          <button id="btnStopLive" class="btn">Pausar Live</button>
+          <button id="btnOpenFfplay" class="btn">Abrir no ffplay</button>
+        </div>
+        <div class="controls-group">
+          <button id="btnRecord" class="btn danger">● Gravar / Parar</button>
+          <button id="btnPhoto" class="btn">📸 Tirar Foto</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-gallery" class="panel">
+      <div class="toolbar">
+        <div class="controls-group">
+          <button class="btn sm seg-filter active" data-filter="all">Todos</button>
+          <button class="btn sm seg-filter" data-filter="video">Vídeos</button>
+          <button class="btn sm seg-filter" data-filter="photo">Fotos</button>
+          <button class="btn sm seg-filter" data-filter="local">No Mac</button>
+          <span style="width:1px;height:18px;background:var(--border);margin:0 2px"></span>
+          <button class="btn sm seg-sort active" data-sort="newest">Mais recentes</button>
+          <button class="btn sm seg-sort" data-sort="oldest">Mais antigos</button>
+        </div>
+        <div class="controls-group">
+          <span id="gallerySummary" class="sub"></span>
+          <button id="btnOpenDownloads" class="btn sm" onclick="openDownloadsFolder()">📂 Abrir Pasta na Mesa</button>
+          <button id="btnRefreshFiles" class="btn primary">Atualizar Lista do SD</button>
+        </div>
+      </div>
+      <div id="fileGrid" class="file-grid"></div>
+    </section>
+
+    <section id="tab-settings" class="panel">
+      <div class="card">
+        <div class="toolbar" style="margin-bottom:6px">
+          <div>
+            <strong>Parâmetros da Câmera</strong>
+            <div class="sub">Lidos direto do firmware da câmera via porta 8081</div>
+          </div>
+          <button id="btnRefreshSettings" class="btn">Recarregar</button>
+        </div>
+        <div id="settingsList">
+          <div class="sub">Clique em "Recarregar" quando estiver conectado na câmera.</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-logs" class="panel">
+      <div class="card">
+        <div class="toolbar">
+          <strong>Eventos da Sessão</strong>
+          <span class="sub">Traces completos gravados em captures/</span>
+        </div>
+        <pre id="logBox" class="log-box">Aguardando eventos...</pre>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <div id="mediaModal" class="modal">
+    <div class="modal-inner">
+      <div class="modal-head">
+        <div>
+          <strong id="modalTitle">Mídia</strong>
+          <div id="modalSub" class="sub"></div>
+        </div>
+        <button id="btnCloseModal" class="btn sm">Fechar (Esc)</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div id="modalToolbar" class="modal-toolbar" style="display:none"></div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let currentFilter = 'all';
+    let currentSort = 'newest';
+    let cachedFiles = [];
+    let displayedFiles = [];
+    let liveActive = false;
+    let isConnected = false;
+    let autoReconnectAt = 0;
+    let thumbGen = 0;
+    let thumbPaused = false;
+
+    function logUI(event, detail = '') {
+      fetch('/api/ui-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event, detail }),
+      }).catch(() => {});
+    }
+
+    function showToast(msg, ms = 3200) {
+      const t = $('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => { t.style.display = 'none'; }, ms);
+    }
+
+    async function api(url, opts) {
+      const r = await fetch(url, opts);
+      return await r.json();
+    }
+
+    let clientTask = null;
+
+    function setClientTask(text, pct = null) {
+      clientTask = text ? { text, pct } : null;
+      if (lastStateData) renderGlobalTaskBar(lastStateData);
+      else renderGlobalTaskBar({ active_download: null, active_job: null, last_finished_job: null });
+    }
+
+    function stopThumbQueue() {
+      thumbGen += 1;
+      if (clientTask && clientTask.text.startsWith('Carregando prévias')) setClientTask(null);
+    }
+
+    function runThumbQueue(gen) {
+      const queue = Array.from(document.querySelectorAll('#fileGrid img.thumb-img[data-src]'));
+      const total = queue.length;
+      let idx = 0;
+      function next() {
+        if (gen !== thumbGen || thumbPaused || idx >= total) {
+          if (gen === thumbGen && !thumbPaused) setClientTask(null);
+          return;
+        }
+        const cur = idx + 1;
+        setClientTask(`Carregando prévias da galeria (${cur}/${total})...`, Math.round((cur / total) * 100));
+        const img = queue[idx++];
+        const url = img.getAttribute('data-src');
+        const box = img.closest('.thumb-box');
+        const ph = box ? box.querySelector('.thumb-placeholder') : null;
+        if (!url) { next(); return; }
+        img.onload = () => {
+          img.classList.add('loaded');
+          if (ph) ph.style.display = 'none';
+          next();
+        };
+        img.onerror = () => {
+          if (ph) ph.textContent = 'Sem prévia';
+          next();
+        };
+        img.src = url;
+      }
+      if (total > 0) next();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab;
+        logUI('tab', tab);
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
+        if (tab !== 'live' && liveActive) stopLive();
+        if (tab !== 'gallery') stopThumbQueue();
+        if (tab === 'gallery') loadFiles();
+        if (tab === 'settings') loadSettings();
+      });
+    });
+
+    function startLive() {
+      logUI('startLive');
+      stopThumbQueue();
+      liveActive = true;
+      const img = $('liveImg');
+      img.src = '/api/live.mjpg?t=' + Date.now();
+      img.style.display = 'block';
+      $('livePlaceholder').style.display = 'none';
+      $('liveBadge').style.display = 'flex';
+    }
+
+    function stopLive(notify = true) {
+      if (notify && liveActive) logUI('stopLive');
+      liveActive = false;
+      const img = $('liveImg');
+      img.removeAttribute('src');
+      img.style.display = 'none';
+      $('livePlaceholder').style.display = 'block';
+      $('liveBadge').style.display = 'none';
+      if (notify) fetch('/api/live/stop', { method: 'POST' }).catch(() => {});
+    }
+
+    $('liveImg').addEventListener('load', () => {
+      logUI('liveImg_load', 'primeiro frame exibido');
+    });
+
+    $('liveImg').addEventListener('error', () => {
+      if (liveActive) {
+        logUI('liveImg_error', 'stream falhou ou foi fechado');
+        showToast('Stream interrompido. Verifique a aba Logs.');
+        stopLive(false);
+      }
+    });
+
+    let lastStateData = null;
+    let lastNotifiedJobId = null;
+
+    function renderGlobalTaskBar(st) {
+      const bar = $('globalTaskBar');
+      if (!bar) return;
+      bar.style.background = '';
+      bar.style.borderBottomColor = '';
+      const dl = st.active_download;
+      const job = st.active_job;
+      const doneJob = st.last_finished_job;
+
+      if (dl) {
+        const mbDone = (dl.bytes_done / (1024 * 1024)).toFixed(1);
+        const mbTot = dl.total_bytes > 0 ? (dl.total_bytes / (1024 * 1024)).toFixed(1) : '?';
+        bar.className = 'global-task-bar open';
+        bar.innerHTML = `
+          <div class="task-row-top">
+            <span>⬇ <b>Baixando do SD:</b> ${dl.name} · ${mbDone} / ${mbTot} MB · <b>${dl.speed_mbps || 0} MB/s</b></span>
+            <span><b>${dl.pct || 0}%</b> · ${dl.elapsed_s || 0}s</span>
+          </div>
+          <div class="task-bar-track"><div class="progress-bar-fill" style="width:${dl.pct || 2}%"></div></div>
+        `;
+        const dlBtn = $('btnModalDownloadPlay');
+        if (dlBtn) dlBtn.textContent = `Baixando ${dl.pct || 0}% (${mbDone} MB)...`;
+        const dlModalFill = $('dlModalProgressFill');
+        const dlModalWrap = $('dlModalProgressWrap');
+        const dlModalTxt = $('dlModalProgressTxt');
+        if (dlModalWrap && dlModalFill && dlModalTxt) {
+          dlModalWrap.classList.add('open');
+          dlModalFill.style.width = (dl.pct || 2) + '%';
+          dlModalTxt.textContent = `${mbDone} / ${mbTot} MB (${dl.pct || 0}%) · ${dl.speed_mbps || 0} MB/s`;
+        }
+        return;
+      }
+
+      if (job && job.status === 'running') {
+        const fr = job.frames ? ` · ${job.frames} frames` : '';
+        bar.className = 'global-task-bar open';
+        bar.innerHTML = `
+          <div class="task-row-top">
+            <span>🎬 <b>Processando em segundo plano:</b> ${job.out_name} (de ${job.source_name})</span>
+            <div class="controls-group">
+              <span><b>${job.progress || 0}%</b> · ${job.elapsed_s || 0}s${fr}</span>
+              <button class="btn sm" onclick="openSourceFromGlobal('${encodeURIComponent(job.source_name)}')">Abrir Estúdio</button>
+              <button class="btn sm danger" onclick="cancelGlobalJob('${job.job_id}')">Cancelar</button>
+            </div>
+          </div>
+          <div class="task-bar-track"><div class="progress-bar-fill" style="width:${Math.max(2, job.progress || 0)}%"></div></div>
+        `;
+        return;
+      }
+
+      if (doneJob && doneJob.status === 'done' && doneJob.result) {
+        if (lastNotifiedJobId !== doneJob.job_id) {
+          lastNotifiedJobId = doneJob.job_id;
+          const r = doneJob.result;
+          const newItem = {
+            index: -1, file_num: -1, type: 0, kind: r.kind || 'video',
+            name: r.name,
+            timestamp: new Date().toISOString().slice(0, 19).replace('T', ' '),
+            day: new Date().toLocaleDateString('pt-BR'),
+            time: new Date().toLocaleTimeString('pt-BR'),
+            size_kb: r.size_kb, size_display: r.size_display,
+            downloaded: true, local_only: true, thumb_hd: true,
+            local_url: r.local_url, thumb_url: r.thumb_url,
+          };
+          cachedFiles = [newItem, ...cachedFiles.filter(x => x.name !== r.name)];
+          renderFiles();
+        }
+        bar.className = 'global-task-bar open done';
+        bar.innerHTML = `
+          <div class="task-row-top">
+            <span>✅ <b>Pronto:</b> ${doneJob.result.name} (${doneJob.result.size_display} em ${doneJob.elapsed_s}s)</span>
+            <div class="controls-group">
+              <button class="btn sm primary" onclick="openSourceFromGlobal('${encodeURIComponent(doneJob.result.name)}')">▶ Abrir e Comparar</button>
+              <button class="btn sm" onclick="$('globalTaskBar').classList.remove('open')">Dispensar</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (clientTask) {
+        const pctVal = clientTask.pct !== null ? clientTask.pct : 100;
+        bar.className = 'global-task-bar open';
+        bar.innerHTML = `
+          <div class="task-row-top">
+            <span>⏳ ${clientTask.text}</span>
+            <span>${clientTask.pct !== null ? clientTask.pct + '%' : 'Aguarde...'}</span>
+          </div>
+          <div class="task-bar-track"><div class="progress-bar-fill" style="width:${pctVal}%"></div></div>
+        `;
+        return;
+      }
+
+      bar.className = 'global-task-bar';
+      bar.innerHTML = '';
+    }
+
+    window.cancelGlobalJob = async (jobId) => {
+      await fetch('/api/enhance/cancel/' + jobId, { method: 'POST' }).catch(() => {});
+      refreshState();
+    };
+
+    window.openSourceFromGlobal = async (encName) => {
+      const name = decodeURIComponent(encName);
+      let item = cachedFiles.find(x => x.name === name);
+      if (!item) {
+        const local = await api('/api/downloads').catch(() => ({ files: [] }));
+        cachedFiles = local.files || [];
+        item = cachedFiles.find(x => x.name === name);
+      }
+      if (item) openLocalInModal(item);
+    };
+
+    let stateTimer = null;
+    function scheduleNextState(fast) {
+      clearTimeout(stateTimer);
+      stateTimer = setTimeout(refreshState, fast ? 750 : 2500);
+    }
+
+    async function refreshState() {
+      let isBusy = false;
+      try {
+        const st = await api('/api/state');
+        lastStateData = st;
+        isBusy = !!(st.active_download || (st.active_job && st.active_job.status === 'running'));
+        isConnected = !!st.connected;
+        const dot = $('statusDot');
+        const txt = $('statusText');
+        if (st.connected) {
+          dot.className = 'dot ok';
+          txt.textContent = `Conectado em ${st.camera_ip} · Mac ${st.wifi_ip || '?'}`;
+        } else if (st.on_camera_wifi) {
+          dot.className = 'dot warn';
+          txt.textContent = `Wi-Fi da câmera detectado (${st.wifi_ip}) · Reconectando...`;
+          if (Date.now() - autoReconnectAt > 8000) {
+            autoReconnectAt = Date.now();
+            api('/api/connect', { method: 'POST' }).then(r => {
+              if (r.ok) { isConnected = true; showToast('Câmera reconectada automaticamente!'); }
+            }).catch(() => {});
+          }
+        } else {
+          dot.className = 'dot';
+          txt.textContent = `Fora do Wi-Fi da câmera (Wi-Fi atual: ${st.wifi_ip || 'desconectado'})`;
+        }
+        if (st.live_streaming) {
+          $('liveBadge').innerHTML = `<span class="dot ok" style="width:7px;height:7px"></span> AO VIVO · ${st.live_frames || 0} frames`;
+        }
+        if (st.firmware) {
+          $('fwBadge').style.display = 'inline-block';
+          $('fwBadge').textContent = 'FW ' + st.firmware;
+        }
+        if (st.events && st.events.length) {
+          const box = $('logBox');
+          box.textContent = st.events.join('\n');
+          box.scrollTop = box.scrollHeight;
+        }
+        renderGlobalTaskBar(st);
+      } catch (e) {
+        $('statusDot').className = 'dot';
+        $('statusText').textContent = 'Servidor local offline (127.0.0.1:8765)';
+        const bar = $('globalTaskBar');
+        if (bar) {
+          bar.className = 'global-task-bar open';
+          bar.style.background = 'rgba(60, 18, 22, 0.96)';
+          bar.style.borderBottomColor = 'rgba(239, 68, 68, 0.5)';
+          bar.innerHTML = `<div class="task-row-top"><span>⚠️ <b>Servidor local desligado (porta 8765).</b> Dê duplo clique em <b>Abrir Camera.command</b> na pasta do projeto para religar.</span><button class="btn sm" onclick="refreshState()">Tentar novamente</button></div>`;
+        }
+      } finally {
+        scheduleNextState(isBusy);
+      }
+    }
+
+    $('btnConnect').addEventListener('click', async () => {
+      logUI('click_connect');
+      $('btnConnect').disabled = true;
+      setClientTask('Conectando na câmera (192.168.25.1:8081)...', null);
+      try {
+        const res = await api('/api/connect', { method: 'POST' });
+        if (res.ok) {
+          isConnected = true;
+          showToast('Câmera conectada e pronta!');
+          refreshState();
+        } else {
+          showToast('Erro ao conectar: ' + (res.error || 'verifique o Wi-Fi'));
+        }
+      } catch (e) {
+        showToast('Erro: ' + e.message);
+      } finally {
+        setClientTask(null);
+        $('btnConnect').disabled = false;
+      }
+    });
+
+    $('btnStartLive').addEventListener('click', async () => {
+      logUI('click_start_live', 'connected=' + isConnected);
+      try {
+        if (!isConnected) {
+          const res = await api('/api/connect', { method: 'POST' });
+          if (!res.ok) {
+            showToast('Não foi possível conectar na câmera: ' + (res.error || 'verifique o Wi-Fi'));
+            return;
+          }
+        }
+        startLive();
+      } catch (e) {
+        showToast('Servidor local offline: abra "Abrir Camera.command"');
+      }
+    });
+    $('btnStopLive').addEventListener('click', () => stopLive(true));
+
+    $('btnOpenFfplay').addEventListener('click', async () => {
+      logUI('click_open_ffplay');
+      stopLive(true);
+      try {
+        const res = await api('/api/open-ffplay', { method: 'POST' });
+        showToast(res.ok ? 'Abrindo janela do ffplay...' : ('Erro: ' + res.error));
+      } catch (e) {
+        showToast('Servidor local offline ou erro: ' + e.message);
+      }
+    });
+
+    $('btnRecord').addEventListener('click', async () => {
+      logUI('click_record');
+      try {
+        const res = await api('/api/record', { method: 'POST' });
+        showToast(res.ok ? (res.recording ? 'Gravação iniciada' : 'Gravação parada') : ('Erro: ' + res.error));
+      } catch (e) {
+        showToast('Servidor local offline ou erro: ' + e.message);
+      }
+    });
+
+    $('btnPhoto').addEventListener('click', async () => {
+      logUI('click_photo');
+      if (liveActive) stopLive(true);
+      try {
+        const res = await api('/api/photo', { method: 'POST' });
+        showToast(res.ok ? 'Foto tirada!' : ('Erro: ' + res.error));
+      } catch (e) {
+        showToast('Servidor local offline ou erro: ' + e.message);
+      }
+    });
+
+    function formatFallbackMeta(f) {
+      let day = f.day;
+      let time = f.time;
+      if ((!day || !time) && f.timestamp && f.timestamp.includes(' ')) {
+        const [d, t] = f.timestamp.split(' ');
+        const p = d.split('-');
+        day = p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : d;
+        time = t.slice(0, 8);
+      }
+      const size = f.size_display || (f.size_kb >= 1024 ? (f.size_kb / 1024).toFixed(1) + ' MB' : f.size_kb + ' KB');
+      return { day: day || '--/--/----', time: time || '--:--:--', size };
+    }
+
+    function getFilteredSortedFiles() {
+      const items = cachedFiles.filter(f => {
+        if (currentFilter === 'all') return true;
+        if (currentFilter === 'local') return !!f.downloaded;
+        return f.kind === currentFilter;
+      });
+      items.sort((a, b) => {
+        const aEnh = /^(ENHANCED_|PROC_|EXPORT_|SNAP_)/.test(a.name) ? 1 : 0;
+        const bEnh = /^(ENHANCED_|PROC_|EXPORT_|SNAP_)/.test(b.name) ? 1 : 0;
+        if (aEnh !== bEnh) return bEnh - aEnh;
+        const diff = (b.file_num || 0) - (a.file_num || 0);
+        if (diff !== 0) return currentSort === 'newest' ? diff : -diff;
+        return currentSort === 'newest'
+          ? String(b.timestamp || '').localeCompare(String(a.timestamp || ''))
+          : String(a.timestamp || '').localeCompare(String(b.timestamp || ''));
+      });
+      return items;
+    }
+
+    function renderFiles() {
+      stopThumbQueue();
+      const gen = thumbGen;
+      const grid = $('fileGrid');
+      displayedFiles = getFilteredSortedFiles();
+      const localCount = cachedFiles.filter(x => x.downloaded).length;
+      $('gallerySummary').textContent = cachedFiles.length
+        ? `${displayedFiles.length} exibidos · ${localCount} no Mac`
+        : '';
+
+      if (!displayedFiles.length) {
+        grid.innerHTML = '<div class="sub">Nenhum arquivo encontrado para este filtro.</div>';
+        return;
+      }
+
+      grid.innerHTML = displayedFiles.map((f, idx) => {
+        const meta = formatFallbackMeta(f);
+        const isEnhanced = /^(ENHANCED_|PROC_|EXPORT_|SNAP_)/.test(f.name);
+        const badge = f.name.startsWith('SNAP_') ? 'Foto HD' : (f.name.startsWith('EXPORT_') ? 'Exportado' : (isEnhanced ? 'Processado' : (f.downloaded ? 'No Mac' : (f.kind === 'photo' ? 'Foto' : 'Vídeo SD'))));
+        const badgeCls = isEnhanced ? 'enh' : (f.downloaded ? 'local' : '');
+        const thumbUrl = f.thumb_url || `/api/thumb/${Math.max(0, f.file_num)}?name=${encodeURIComponent(f.name)}`;
+        const qualityPill = f.thumb_hd
+          ? '<div class="thumb-top-pill hd">HD 1080p</div>'
+          : '<div class="thumb-top-pill">Prévia</div>';
+
+        const primaryAction = f.downloaded
+          ? `<button class="btn primary sm" onclick="previewByIdx(${idx})">${f.kind === 'video' ? '▶ Assistir / Melhorar' : 'Abrir'}</button>`
+          : `<button class="btn primary sm" onclick="downloadAndWatchByIdx(${idx}, this, false)">⬇ Baixar p/ Mac</button>`;
+        const secondaryAction = (!f.downloaded && f.kind === 'video')
+          ? `<button class="btn sm" onclick="previewByIdx(${idx})">▶ Prévia</button>`
+          : ((!f.local_only && f.file_num > 0)
+              ? `<button class="btn sm" style="flex:0 0 auto" onclick="downloadAndWatchByIdx(${idx}, this, false)" title="Baixar novamente do Cartão SD">⬇</button>`
+              : '');
+
+        const deleteBtn = `<button class="btn danger sm" style="flex:0 0 auto;padding:6px 10px" onclick="deleteFileByIdx(${idx}, this)" title="${f.local_only ? 'Excluir arquivo do Mac' : 'Excluir arquivo do Cartão SD'}">🗑 Excluir</button>`;
+        return `
+          <div class="file-card">
+            <div class="thumb-box" onclick="previewByIdx(${idx})" title="Clique para assistir ou ampliar">
+              <img class="thumb-img" data-src="${thumbUrl}" alt="${f.name}" />
+              <div class="thumb-placeholder">Carregando prévia...</div>
+              ${qualityPill}
+              ${f.kind === 'video' ? '<div class="thumb-play">▶</div>' : ''}
+              <div class="thumb-tag">${f.file_num > 0 ? '#' + f.file_num + ' · ' : ''}${meta.size}</div>
+            </div>
+            <div class="file-top">
+              <span class="file-name" title="${f.name}">${f.name}</span>
+              <span class="pill ${badgeCls}">${badge}</span>
+            </div>
+            <div class="file-specs">
+              <div class="spec-item">
+                <span class="spec-label">Dia</span>
+                <span class="spec-val">${meta.day}</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">Horário</span>
+                <span class="spec-val">${meta.time}</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">Tamanho</span>
+                <span class="spec-val">${meta.size}</span>
+              </div>
+            </div>
+            <div class="file-actions">
+              ${primaryAction}
+              ${secondaryAction}
+              ${deleteBtn}
+            </div>
+          </div>
+        `;
+      }).join('');
+      runThumbQueue(gen);
+    }
+
+    async function loadFiles() {
+      logUI('click_refresh_files');
+      $('btnRefreshFiles').disabled = true;
+      $('fileGrid').innerHTML = '<div class="sub">Carregando lista do cartão SD...</div>';
+      setClientTask('Consultando arquivos do cartão SD...', null);
+      try {
+        const res = await api('/api/files');
+        cachedFiles = res.files || [];
+        if (!res.ok) {
+          showToast(res.local_fallback ? 'Sem acesso ao SD agora; mostrando arquivos já baixados no Mac.' : ('Erro: ' + res.error));
+        }
+        setClientTask(null);
+        renderFiles();
+      } catch (e) {
+        const local = await api('/api/downloads').catch(() => ({ files: [] }));
+        cachedFiles = local.files || [];
+        setClientTask(null);
+        renderFiles();
+        showToast('Erro ao consultar câmera: ' + e.message);
+      } finally {
+        $('btnRefreshFiles').disabled = false;
+      }
+    }
+
+    async function executeDownload(fileItem, btn, openModalOnDone) {
+      const old = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Baixando...'; }
+      thumbPaused = true;
+      stopThumbQueue();
+      setTimeout(refreshState, 250);
+      try {
+        const res = await api('/api/files/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ file_num: fileItem.file_num, name: fileItem.name }),
+        });
+        if (res.ok) {
+          fileItem.downloaded = true;
+          fileItem.local_url = res.local_url;
+          if (res.thumb_url) fileItem.thumb_url = res.thumb_url;
+          if (res.thumb_hd) fileItem.thumb_hd = true;
+          showToast(`Salvo na Mesa/Camera Mac Videos/${fileItem.name}`);
+          thumbPaused = false;
+          renderFiles();
+          if (openModalOnDone) {
+            openLocalInModal(fileItem);
+          }
+        } else {
+          showToast('Erro no download: ' + res.error);
+          if (btn) { btn.disabled = false; btn.textContent = old; }
+        }
+      } catch (e) {
+        showToast('Erro: ' + e.message);
+        if (btn) { btn.disabled = false; btn.textContent = old; }
+      } finally {
+        thumbPaused = false;
+        refreshState();
+      }
+    }
+
+    window.openDownloadsFolder = async () => {
+      logUI('click_open_downloads');
+      const res = await api('/api/open-downloads', { method: 'POST' }).catch(() => ({ ok: false }));
+      if (res.ok) showToast('Pasta aberta no Finder: Mesa/Camera Mac Videos');
+    };
+
+    window.deleteFileByIdx = async (idx, btn) => {
+      const f = displayedFiles[idx];
+      if (!f) return;
+      const isLocalOnly = !!f.local_only || f.file_num <= 0;
+      const msg = isLocalOnly
+        ? `Excluir "${f.name}" do Mac?`
+        : `Excluir "${f.name}" do Cartão SD da câmera?\n\n(Esta ação apaga o arquivo no cartão SD.)`;
+      if (!confirm(msg)) return;
+      logUI('click_delete_file', `${f.name}:${isLocalOnly ? 'local' : 'sd'}`);
+      const old = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '...';
+      try {
+        const res = await api('/api/files/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            file_num: f.file_num,
+            index: f.index,
+            name: f.name,
+            scope: isLocalOnly ? 'local' : 'sd',
+          }),
+        });
+        if (res.ok) {
+          showToast(isLocalOnly ? `Apagado do Mac: ${f.name}` : `Excluído do Cartão SD: ${f.name}`);
+          cachedFiles = cachedFiles.filter(x => x.name !== f.name);
+          renderFiles();
+        } else {
+          showToast('Erro ao excluir: ' + res.error);
+          btn.disabled = false;
+          btn.textContent = old;
+        }
+      } catch (e) {
+        showToast('Erro: ' + e.message);
+        btn.disabled = false;
+        btn.textContent = old;
+      }
+    };
+
+    window.downloadAndWatchByIdx = (idx, btn, openAfter) => {
+      const f = displayedFiles[idx];
+      if (!f) return;
+      logUI('click_download', f.name);
+      executeDownload(f, btn, openAfter);
+    };
+
+    window.previewByIdx = (idx) => {
+      const f = displayedFiles[idx];
+      if (!f) return;
+      logUI('click_preview_card', f.name);
+      if (f.downloaded && f.local_url) {
+        openLocalInModal(f);
+        return;
+      }
+      const meta = formatFallbackMeta(f);
+      const thumbUrl = f.thumb_url || `/api/thumb/${Math.max(0, f.file_num)}?name=${encodeURIComponent(f.name)}`;
+      $('modalTitle').textContent = f.name;
+      $('modalSub').textContent = `Dia ${meta.day} · Horário ${meta.time} · Tamanho ${meta.size} (no cartão SD)`;
+      $('modalBody').innerHTML = `
+        <img class="preview-media" src="${thumbUrl}" alt="${f.name}" />
+        <div id="dlModalProgressWrap" class="progress-wrap" style="margin-top:10px">
+          <div style="display:flex;justify-content:space-between;font-size:12px">
+            <span>⬇ Baixando do Cartão SD...</span>
+            <span id="dlModalProgressTxt">Iniciando...</span>
+          </div>
+          <div class="progress-bar-bg"><div id="dlModalProgressFill" class="progress-bar-fill"></div></div>
+        </div>
+      `;
+      const tb = $('modalToolbar');
+      tb.style.display = 'flex';
+      const estSec = Math.max(2, Math.round((f.size_kb || 4096) / 1500));
+      const estTxt = estSec >= 60 ? `~${Math.ceil(estSec / 60)} min` : `~${estSec}s`;
+      tb.innerHTML = `
+        <div class="sub">Para assistir em <b>Full HD 1080p com áudio</b>, baixe do SD direto para o Mac (${estTxt} via Wi-Fi).</div>
+        <button id="btnModalDownloadPlay" class="btn primary">
+          ${f.kind === 'video' ? '⬇ Baixar e Assistir (1080p)' : '⬇ Baixar Foto Original'}
+        </button>
+      `;
+      $('btnModalDownloadPlay').onclick = () => {
+        executeDownload(f, $('btnModalDownloadPlay'), true);
+      };
+      $('mediaModal').classList.add('open');
+    };
+
+    let activeStudioFile = null;
+    let activeJobPoll = null;
+    let useOriginalSource = false;
+
+    const STUDIO_DEFAULTS = {
+      iso_gain: 0.00,
+      contrast: 1.04,
+      gamma: 0.98,
+      saturation: 1.05,
+      temp: 0.00,
+      sharpness: 0.25,
+      denoise: 1.5,
+      audio_denoise: 12,
+      audio_gain: 0,
+    };
+
+    function applyLiveVideoPreview() {
+      const vid = $('modalVideo');
+      if (!vid) return;
+      const iso = parseFloat($('sl_iso')?.value ?? STUDIO_DEFAULTS.iso_gain);
+      const con = parseFloat($('sl_contrast')?.value ?? STUDIO_DEFAULTS.contrast);
+      const gam = parseFloat($('sl_gamma')?.value ?? STUDIO_DEFAULTS.gamma);
+      const sat = parseFloat($('sl_saturation')?.value ?? STUDIO_DEFAULTS.saturation);
+      const tmp = parseFloat($('sl_temp')?.value ?? STUDIO_DEFAULTS.temp);
+      const shp = parseFloat($('sl_sharp')?.value ?? STUDIO_DEFAULTS.sharpness);
+      // Preview em tempo real (CSS + matriz SVG de nitidez) direto no video
+      const bright = Math.max(0.3, 1 + iso * 1.4 + (gam - 1) * 0.25);
+      const hue = tmp * -24;
+      const mat = $('svgSharpMatrix');
+      let sharpFilter = '';
+      if (mat && shp > 0.05) {
+        const k = +(shp * 0.9).toFixed(2);
+        const center = +(1 + 4 * k).toFixed(2);
+        const edge = +(-k).toFixed(2);
+        mat.setAttribute('kernelMatrix', `0 ${edge} 0 ${edge} ${center} ${edge} 0 ${edge} 0`);
+        sharpFilter = ' url(#svgSharpFilter)';
+      }
+      vid.style.filter = `brightness(${bright.toFixed(2)}) contrast(${con.toFixed(2)}) saturate(${sat.toFixed(2)}) hue-rotate(${hue.toFixed(1)}deg)${sharpFilter}`;
+    }
+
+    function bindStudioSlider(id, valId, fmt) {
+      const el = $(id);
+      if (!el) return;
+      const update = () => {
+        $(valId).textContent = fmt(parseFloat(el.value));
+        applyLiveVideoPreview();
+      };
+      el.addEventListener('input', update);
+      update();
+    }
+
+    let activeStudioVersions = [];
+    let compareMode = 'single'; // 'single' | 'curtain' | 'side'
+    let watermarkMode = 'off';
+    let audioMode = 'voz_motor'; // 'voz_motor' | 'voz_foco' | 'original' | 'mute'
+    let compareAudioSource = 'after'; // 'before' | 'after'
+
+    const STUDIO_PROFILES = {
+      cloudy: { label: 'Dia Nublado', iso_gain: 0.06, contrast: 1.18, gamma: 1.05, saturation: 1.24, temp: 0.07, sharpness: 0.45, denoise: 1.5 },
+      night:  { label: 'Noite / Baixa Luz', iso_gain: 0.14, contrast: 1.14, gamma: 1.28, saturation: 1.06, temp: -0.02, sharpness: 0.35, denoise: 4.5 },
+      sport:  { label: 'Esporte / Ação', iso_gain: 0.02, contrast: 1.16, gamma: 1.00, saturation: 1.18, temp: 0.02, sharpness: 0.65, denoise: 1.5 },
+      vivid:  { label: 'Vívido / Cinema', iso_gain: 0.03, contrast: 1.22, gamma: 1.04, saturation: 1.38, temp: 0.04, sharpness: 0.50, denoise: 2.0 },
+    };
+
+    window.applyStudioProfile = (key) => {
+      const p = STUDIO_PROFILES[key];
+      if (!p) return;
+      logUI('studio_profile', key);
+      $('sl_iso').value = p.iso_gain;
+      $('sl_contrast').value = p.contrast;
+      $('sl_gamma').value = p.gamma;
+      $('sl_saturation').value = p.saturation;
+      $('sl_temp').value = p.temp;
+      $('sl_sharp').value = p.sharpness;
+      $('sl_denoise').value = p.denoise;
+      ['sl_iso','sl_contrast','sl_gamma','sl_saturation','sl_temp','sl_sharp','sl_denoise'].forEach(id => {
+        $(id)?.dispatchEvent(new Event('input'));
+      });
+      showToast(`Perfil aplicado na prévia: ${p.label}`);
+    };
+
+    window.setWatermarkMode = (mode) => {
+      watermarkMode = mode;
+      ['off', 'delogo', 'crop'].forEach(m => {
+        $('wm_' + m)?.classList.toggle('primary', m === mode);
+      });
+      const mDel = $('wmMaskDelogo');
+      const mCrop = $('wmMaskCrop');
+      if (mDel) mDel.style.display = mode === 'delogo' ? 'block' : 'none';
+      if (mCrop) mCrop.style.display = mode === 'crop' ? 'block' : 'none';
+    };
+
+    window.setAudioMode = (mode) => {
+      audioMode = mode || 'voz_motor';
+      ['voz_motor', 'voz_foco', 'original', 'mute'].forEach(m => {
+        $('am_' + m)?.classList.toggle('primary', m === audioMode);
+      });
+      const wrap = $('audioSlidersWrap');
+      if (wrap) {
+        const noAdjust = (audioMode === 'original' || audioMode === 'mute');
+        wrap.style.opacity = noAdjust ? '0.45' : '1';
+      }
+    };
+
+    function applyCompareAudio() {
+      const mv = $('modalVideo');
+      const ov = $('modalVideoAfter');
+      if (!mv || !ov) return;
+      const playAfter = compareAudioSource === 'after';
+      mv.muted = playAfter;
+      ov.muted = !playAfter;
+      $('cmpAudBefore')?.classList.toggle('primary', !playAfter);
+      $('cmpAudAfter')?.classList.toggle('primary', playAfter);
+    }
+
+    window.setCompareAudioSource = (src) => {
+      compareAudioSource = src === 'before' ? 'before' : 'after';
+      applyCompareAudio();
+    };
+
+    let activePreviewClipUrl = null;
+    let activePreviewClipTime = 0;
+
+    function syncComparatorPlayback(mainVid, altVid) {
+      if (!mainVid || !altVid) return;
+      applyCompareAudio();
+      mainVid.onplay = () => {
+        if (Math.abs(altVid.currentTime - mainVid.currentTime) > 0.12) altVid.currentTime = mainVid.currentTime;
+        altVid.play().catch(() => {});
+      };
+      mainVid.onpause = () => altVid.pause();
+      mainVid.onseeked = () => { altVid.currentTime = mainVid.currentTime; };
+      mainVid.ontimeupdate = () => {
+        if (!mainVid.paused && Math.abs(altVid.currentTime - mainVid.currentTime) > 0.25) {
+          altVid.currentTime = mainVid.currentTime;
+        }
+      };
+    }
+
+    function renderPlayerStage() {
+      const box = $('playerStageWrap');
+      if (!box || !activeStudioFile) return;
+      const origItem = activeStudioVersions.find(v => v.version === 0);
+      const procItems = activeStudioVersions.filter(v => v.version > 0);
+      const latestProc = procItems.length ? procItems[procItems.length - 1] : null;
+      const canCompare = !!(origItem && (latestProc || activePreviewClipUrl));
+
+      if (!canCompare && compareMode !== 'single') compareMode = 'single';
+
+      $('cmp_single')?.classList.toggle('primary', compareMode === 'single');
+      $('cmp_curtain')?.classList.toggle('primary', compareMode === 'curtain');
+      $('cmp_side')?.classList.toggle('primary', compareMode === 'side');
+      if ($('cmp_curtain')) $('cmp_curtain').disabled = !canCompare;
+      if ($('cmp_side')) $('cmp_side').disabled = !canCompare;
+
+      const splitBar = $('curtainBar');
+      const audBar = $('compareAudioBar');
+      if (audBar) audBar.style.display = compareMode === 'single' ? 'none' : 'flex';
+      const wmMasks = `<div id="wmMaskDelogo" class="wm-preview-mask-delogo" style="display:${watermarkMode === 'delogo' ? 'block' : 'none'}"></div><div id="wmMaskCrop" class="wm-preview-mask-crop" style="display:${watermarkMode === 'crop' ? 'block' : 'none'}"></div>`;
+      if (compareMode === 'single') {
+        if (splitBar) splitBar.style.display = 'none';
+        box.innerHTML = `<div class="compare-stage"><video id="modalVideo" src="${activeStudioFile.local_url}" controls autoplay playsinline></video>${wmMasks}</div>`;
+        applyLiveVideoPreview();
+      } else if (compareMode === 'curtain') {
+        const isClipPreview = !!activePreviewClipUrl && (!latestProc || activeStudioFile.name === origItem.name);
+        const afterUrl = isClipPreview ? activePreviewClipUrl : (activeStudioFile.name !== origItem.name ? activeStudioFile : latestProc).local_url;
+        const afterLabel = isClipPreview ? 'Prévia Real 5s (ffmpeg)' : ((activeStudioFile.name !== origItem.name ? activeStudioFile : latestProc).label || activeStudioFile.name);
+        if (splitBar) splitBar.style.display = 'flex';
+        const pct = parseInt($('sl_curtain')?.value || '50', 10);
+        box.innerHTML = `
+          <div class="compare-stage">
+            <span class="compare-label" style="left:8px">Original</span>
+            <span class="compare-label" style="right:8px">${afterLabel}</span>
+            <video id="modalVideo" src="${origItem.local_url}" controls autoplay playsinline></video>
+            <video id="modalVideoAfter" class="compare-overlay-vid" src="${afterUrl}" playsinline style="clip-path:inset(0 0 0 ${pct}%)"></video>
+            <div id="curtainLine" class="compare-divider" style="left:${pct}%"></div>
+          </div>
+        `;
+        const mv = $('modalVideo');
+        const ov = $('modalVideoAfter');
+        applyCompareAudio();
+        if (isClipPreview && mv && ov) {
+          mv.currentTime = activePreviewClipTime;
+          ov.currentTime = 0;
+          mv.onplay = () => { ov.currentTime = Math.max(0, mv.currentTime - activePreviewClipTime); ov.play().catch(() => {}); };
+          mv.onpause = () => ov.pause();
+          mv.onseeked = () => { ov.currentTime = Math.max(0, mv.currentTime - activePreviewClipTime); };
+        } else {
+          syncComparatorPlayback(mv, ov);
+        }
+      } else if (compareMode === 'side') {
+        if (splitBar) splitBar.style.display = 'none';
+        const isClipPreview = !!activePreviewClipUrl && (!latestProc || activeStudioFile.name === origItem.name);
+        const afterUrl = isClipPreview ? activePreviewClipUrl : (activeStudioFile.name !== origItem.name ? activeStudioFile : latestProc).local_url;
+        const afterLabel = isClipPreview ? 'Prévia Real 5s (ffmpeg)' : ((activeStudioFile.name !== origItem.name ? activeStudioFile : latestProc).label || activeStudioFile.name);
+        box.innerHTML = `
+          <div class="compare-stage side-by-side">
+            <div style="position:relative">
+              <span class="compare-label" style="left:8px">Antes (Original)</span>
+              <video id="modalVideo" src="${origItem.local_url}" controls autoplay playsinline></video>
+            </div>
+            <div style="position:relative">
+              <span class="compare-label" style="left:8px">Depois (${afterLabel})</span>
+              <video id="modalVideoAfter" src="${afterUrl}" playsinline></video>
+            </div>
+          </div>
+        `;
+        const mv = $('modalVideo');
+        const ov = $('modalVideoAfter');
+        applyCompareAudio();
+        if (isClipPreview && mv && ov) {
+          mv.currentTime = activePreviewClipTime;
+          ov.currentTime = 0;
+          mv.onplay = () => { ov.currentTime = Math.max(0, mv.currentTime - activePreviewClipTime); ov.play().catch(() => {}); };
+          mv.onpause = () => ov.pause();
+          mv.onseeked = () => { ov.currentTime = Math.max(0, mv.currentTime - activePreviewClipTime); };
+        } else {
+          syncComparatorPlayback(mv, ov);
+        }
+      }
+    }
+
+    window.setCompareMode = (mode) => {
+      logUI('compare_mode', mode);
+      compareMode = mode;
+      renderPlayerStage();
+    };
+
+    window.updateCurtainSplit = (val) => {
+      const pct = Math.max(0, Math.min(100, parseInt(val, 10) || 50));
+      const ov = $('modalVideoAfter');
+      const ln = $('curtainLine');
+      if (ov) ov.style.clipPath = `inset(0 0 0 ${pct}%)`;
+      if (ln) ln.style.left = pct + '%';
+    };
+
+    window.captureFrame1080p = async () => {
+      if (!activeStudioFile) return;
+      const vid = $('modalVideo');
+      const ts = vid ? (vid.currentTime || 0) : 0;
+      if (vid && !vid.paused) vid.pause();
+      logUI('click_snapshot_1080p', `${activeStudioFile.name}@${ts.toFixed(2)}s`);
+      const btn = $('btnSnapFrame');
+      const old = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Capturando...';
+      try {
+        const res = await api('/api/files/snapshot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: activeStudioFile.name, timestamp_s: ts }),
+        });
+        if (res.ok) {
+          showToast(`Foto 1080p salva: ${res.name}`);
+          const snapItem = {
+            index: -1, file_num: -1, type: 0, kind: 'photo',
+            name: res.name,
+            timestamp: new Date().toISOString().slice(0, 19).replace('T', ' '),
+            day: new Date().toLocaleDateString('pt-BR'),
+            time: new Date().toLocaleTimeString('pt-BR'),
+            size_kb: res.size_kb, size_display: res.size_display,
+            downloaded: true, local_only: true, thumb_hd: true,
+            local_url: res.local_url, thumb_url: res.thumb_url,
+          };
+          cachedFiles = [snapItem, ...cachedFiles.filter(x => x.name !== res.name)];
+          renderFiles();
+        } else {
+          showToast('Erro ao capturar frame: ' + res.error);
+        }
+      } catch (e) {
+        showToast('Erro: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = old;
+      }
+    };
+
+    async function refreshVersionStrip(fileName) {
+      const strip = $('versionStrip');
+      if (!strip) return;
+      try {
+        const res = await api('/api/files/versions?name=' + encodeURIComponent(fileName));
+        if (!res.ok) return;
+        const hasProc = !!res.has_processed;
+        const items = res.items || [];
+        activeStudioVersions = items;
+        strip.innerHTML = `<span class="sub" style="margin-right:4px">Versões:</span>` + items.map(v => `
+          <button class="ver-pill ${v.name === activeStudioFile.name ? 'active' : ''}"
+            onclick="switchStudioVersion('${encodeURIComponent(v.name)}', '${encodeURIComponent(v.local_url)}', '${v.size_display}')">
+            ${v.label} (${v.size_display})
+          </button>
+        `).join('');
+
+        const stabEl = $('sl_stab');
+        const qualEl = $('sl_qual');
+        const badge = $('studioRuleBadge');
+        const btnRun = $('btnRunEnhance');
+        const srcToggle = $('sourceToggleRow');
+
+        if (!hasProc) {
+          stabEl.min = '10'; stabEl.value = '15';
+          qualEl.min = '5'; qualEl.value = '5';
+          badge.textContent = 'Motor Híbrido M1 (Codificação Única · GPU Vision + 80% CPU · < 3 min)';
+          btnRun.textContent = '🚀 Gerar v1 (Máxima Qualidade M1 · GPU+CPU)';
+          if (srcToggle) srcToggle.style.display = 'none';
+        } else {
+          stabEl.min = '0';
+          if (parseInt(stabEl.value, 10) >= 10) stabEl.value = '0';
+          qualEl.min = '0';
+          if (parseInt(qualEl.value, 10) >= 5) qualEl.value = '1';
+          badge.textContent = `Próxima versão: v${res.next_version} · Controle livre de passadas e ajustes`;
+          btnRun.textContent = `✨ Aplicar nova passada (gerar v${res.next_version})`;
+          if (srcToggle) srcToggle.style.display = 'flex';
+        }
+        $('val_stab').textContent = stabEl.value + 'x';
+        $('val_qual').textContent = qualEl.value + 'x';
+        renderPlayerStage();
+      } catch (e) {}
+    }
+
+    window.switchStudioVersion = (encName, encUrl, sizeDisplay) => {
+      const name = decodeURIComponent(encName);
+      const url = decodeURIComponent(encUrl);
+      activeStudioFile = { ...activeStudioFile, name, local_url: url };
+      $('modalTitle').textContent = name;
+      $('modalSub').textContent = `Salvo no Mac · ${sizeDisplay}`;
+      refreshVersionStrip(name);
+    };
+
+    window.resetStudioSliders = () => {
+      $('sl_iso').value = STUDIO_DEFAULTS.iso_gain;
+      $('sl_contrast').value = STUDIO_DEFAULTS.contrast;
+      $('sl_gamma').value = STUDIO_DEFAULTS.gamma;
+      $('sl_saturation').value = STUDIO_DEFAULTS.saturation;
+      $('sl_temp').value = STUDIO_DEFAULTS.temp;
+      $('sl_sharp').value = STUDIO_DEFAULTS.sharpness;
+      $('sl_denoise').value = STUDIO_DEFAULTS.denoise;
+      if ($('sl_audio_denoise')) $('sl_audio_denoise').value = STUDIO_DEFAULTS.audio_denoise;
+      if ($('sl_audio_gain')) $('sl_audio_gain').value = STUDIO_DEFAULTS.audio_gain;
+      setWatermarkMode('off');
+      setAudioMode('voz_motor');
+      ['sl_iso','sl_contrast','sl_gamma','sl_saturation','sl_temp','sl_sharp','sl_denoise','sl_audio_denoise','sl_audio_gain'].forEach(id => {
+        $(id)?.dispatchEvent(new Event('input'));
+      });
+    };
+
+    window.clearLivePreviewFilter = () => {
+      const vid = $('modalVideo');
+      if (vid) vid.style.filter = 'none';
+    };
+
+    function openLocalInModal(f) {
+      if (activeJobPoll) { clearInterval(activeJobPoll); activeJobPoll = null; }
+      activeStudioFile = { ...f };
+      activeStudioVersions = [];
+      activePreviewClipUrl = null;
+      activePreviewClipTime = 0;
+      compareMode = 'single';
+      watermarkMode = 'off';
+      audioMode = 'voz_motor';
+      compareAudioSource = 'after';
+      useOriginalSource = false;
+      const meta = formatFallbackMeta(f);
+      $('modalTitle').textContent = f.name;
+      $('modalSub').textContent = `Dia ${meta.day} · Horário ${meta.time} · Tamanho ${meta.size} · Salvo no Mac`;
+
+      if (f.kind === 'photo') {
+        $('modalBody').innerHTML = `<img class="preview-media" src="${f.local_url}" alt="${f.name}" />`;
+        $('modalToolbar').style.display = 'none';
+        $('modalToolbar').innerHTML = '';
+        $('mediaModal').classList.add('open');
+        return;
+      }
+
+      $('modalToolbar').style.display = 'none';
+      $('modalToolbar').innerHTML = '';
+      $('modalBody').innerHTML = `
+        <div class="studio-layout">
+          <div>
+            <div class="player-top-bar">
+              <div class="controls-group">
+                <button id="cmp_single" class="btn sm primary" onclick="setCompareMode('single')">Player Normal</button>
+                <button id="cmp_curtain" class="btn sm" onclick="setCompareMode('curtain')" disabled>Cortina Antes×Depois</button>
+                <button id="cmp_side" class="btn sm" onclick="setCompareMode('side')" disabled>Lado a Lado</button>
+              </div>
+              <button id="btnSnapFrame" class="btn sm" onclick="captureFrame1080p()">📸 Foto 1080p do Frame</button>
+            </div>
+            <div id="curtainBar" style="display:none;align-items:center;gap:8px;margin-bottom:8px;font-size:11.5px;color:var(--muted)">
+              <span>Original</span>
+              <input id="sl_curtain" type="range" min="0" max="100" value="50" oninput="updateCurtainSplit(this.value)" style="flex:1;accent-color:var(--accent)" />
+              <span>Processado</span>
+            </div>
+            <div id="compareAudioBar" style="display:none;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:11.5px;color:var(--muted)">
+              <span>🔊 Áudio na comparação:</span>
+              <div class="controls-group">
+                <button id="cmpAudBefore" class="btn sm" onclick="setCompareAudioSource('before')">Original (c/ vento)</button>
+                <button id="cmpAudAfter" class="btn sm primary" onclick="setCompareAudioSource('after')">Limpo (voz + motor)</button>
+              </div>
+            </div>
+            <div id="playerStageWrap">
+              <div class="compare-stage">
+                <video id="modalVideo" src="${f.local_url}" controls autoplay playsinline></video>
+              </div>
+            </div>
+            <div id="versionStrip" class="version-strip"></div>
+          </div>
+          <div class="studio-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <strong style="font-size:13px">Estúdio de Pós-Processamento</strong>
+              <button class="btn sm" onclick="resetStudioSliders()">Resetar</button>
+            </div>
+            <div id="studioRuleBadge" class="studio-badge">Carregando versões...</div>
+
+            <div>
+              <div class="sub" style="margin-bottom:4px">Perfis rápidos (ajustam os sliders):</div>
+              <div class="preset-pills">
+                <button class="btn sm" onclick="applyStudioProfile('cloudy')">☀️ Dia Nublado</button>
+                <button class="btn sm" onclick="applyStudioProfile('night')">🌙 Noite</button>
+                <button class="btn sm" onclick="applyStudioProfile('sport')">🏃 Esporte</button>
+                <button class="btn sm" onclick="applyStudioProfile('vivid')">🎨 Vívido</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="sub" style="margin-bottom:4px">Marca d'água (data no canto inferior esquerdo):</div>
+              <div class="preset-pills">
+                <button id="wm_off" class="btn sm primary" onclick="setWatermarkMode('off')">Manter</button>
+                <button id="wm_delogo" class="btn sm" onclick="setWatermarkMode('delogo')">🧹 Suavizar (delogo)</button>
+                <button id="wm_crop" class="btn sm" onclick="setWatermarkMode('crop')">✂️ Cortar barra</button>
+              </div>
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head"><span>Estabilização GPU + ANE (suavização)</span><span id="val_stab" class="val">15x</span></div>
+              <input id="sl_stab" type="range" min="10" max="30" step="1" value="15" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span>Qualidade Temporal CPU (limpeza + nitidez)</span><span id="val_qual" class="val">5x</span></div>
+              <input id="sl_qual" type="range" min="5" max="20" step="1" value="5" />
+            </div>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted);cursor:pointer">
+              <span>✨ Metal HDR GPU (recuperar céu/sombras)</span>
+              <input id="chkGpuHdr" type="checkbox" checked style="accent-color:var(--accent)" />
+            </label>
+            <div class="slider-row">
+              <div class="slider-head"><span>ISO Pós / Exposição (brilho)</span><span id="val_iso" class="val">+0.00</span></div>
+              <input id="sl_iso" type="range" min="-0.35" max="0.40" step="0.01" value="0.00" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span>Contraste</span><span id="val_contrast" class="val">1.04</span></div>
+              <input id="sl_contrast" type="range" min="0.65" max="1.70" step="0.02" value="1.04" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span>Sombras / Gama</span><span id="val_gamma" class="val">0.98</span></div>
+              <input id="sl_gamma" type="range" min="0.65" max="1.70" step="0.02" value="0.98" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span>Saturação / Cor</span><span id="val_saturation" class="val">1.05</span></div>
+              <input id="sl_saturation" type="range" min="0.40" max="1.90" step="0.02" value="1.05" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span>Temperatura (frio ↔ quente)</span><span id="val_temp" class="val">0.00</span></div>
+              <input id="sl_temp" type="range" min="-0.25" max="0.25" step="0.01" value="0.00" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span>Nitidez (CAS)</span><span id="val_sharp" class="val">0.25</span></div>
+              <input id="sl_sharp" type="range" min="0.00" max="1.00" step="0.05" value="0.25" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span>Redução de Ruído</span><span id="val_denoise" class="val">1.5</span></div>
+              <input id="sl_denoise" type="range" min="0.0" max="8.0" step="0.5" value="1.5" />
+            </div>
+
+            <div style="border-top:1px solid var(--border);padding-top:8px">
+              <div class="sub" style="margin-bottom:4px">Áudio (voz + motor, tirar vento e impactos):</div>
+              <div class="preset-pills">
+                <button id="am_voz_motor" class="btn sm primary" onclick="setAudioMode('voz_motor')">🎙 Voz + Motor</button>
+                <button id="am_voz_foco" class="btn sm" onclick="setAudioMode('voz_foco')">🗣️ Foco Voz</button>
+                <button id="am_original" class="btn sm" onclick="setAudioMode('original')">Original</button>
+                <button id="am_mute" class="btn sm" onclick="setAudioMode('mute')">🔇 Mudo</button>
+              </div>
+            </div>
+            <div id="audioSlidersWrap" style="display:flex;flex-direction:column;gap:8px">
+              <div class="slider-row">
+                <div class="slider-head"><span>Tirar Vento / Impactos (dB)</span><span id="val_audio_denoise" class="val">12 dB</span></div>
+                <input id="sl_audio_denoise" type="range" min="0" max="24" step="1" value="12" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-head"><span>Volume Motor + Voz</span><span id="val_audio_gain" class="val">+0 dB</span></div>
+                <input id="sl_audio_gain" type="range" min="-12" max="12" step="1" value="0" />
+              </div>
+            </div>
+
+            <div id="sourceToggleRow" style="display:none;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted)">
+              <span>Aplicar sobre:</span>
+              <div class="controls-group">
+                <button id="btnSrcCurrent" class="btn sm primary" onclick="setSourceMode(false)">Versão atual</button>
+                <button id="btnSrcOrig" class="btn sm" onclick="setSourceMode(true)">Original</button>
+              </div>
+            </div>
+
+            <div id="enhanceProgressBox" class="progress-wrap">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;gap:8px">
+                <span id="enhanceProgressText">Renderizando...</span>
+                <span id="enhanceProgressPct">0%</span>
+                <button id="btnCancelJob" class="btn sm danger" onclick="cancelActiveJob()">Cancelar</button>
+              </div>
+              <div class="progress-bar-bg"><div id="enhanceProgressFill" class="progress-bar-fill"></div></div>
+            </div>
+
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button id="btnTestPreview5s" class="btn sm accent-purple" style="flex:1" onclick="testRealPreview5s()">⚡ Testar 5s Real (ffmpeg)</button>
+              <button class="btn sm" onclick="clearLivePreviewFilter()" title="Ver vídeo sem filtro CSS temporário">Sem CSS</button>
+            </div>
+            <button id="btnRunEnhance" class="btn primary" style="width:100%" onclick="runStudioEnhance()">🚀 Processar vídeo completo</button>
+
+            <div style="border-top:1px solid var(--border);padding-top:8px">
+              <div class="sub" style="margin-bottom:5px">Exportar arquivo atual (Lanczos + Denoise / Leve):</div>
+              <div class="export-row">
+                <button class="btn sm accent-purple" onclick="runExport('2k')">2K</button>
+                <button class="btn sm accent-purple" onclick="runExport('4k')">4K</button>
+                <button class="btn sm" onclick="runExport('whatsapp')">WhatsApp</button>
+                <button class="btn sm" onclick="runExport('gif')">GIF</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      bindStudioSlider('sl_stab', 'val_stab', v => `${Math.round(v)}x`);
+      bindStudioSlider('sl_qual', 'val_qual', v => `${Math.round(v)}x`);
+      bindStudioSlider('sl_iso', 'val_iso', v => (v >= 0 ? '+' : '') + v.toFixed(2));
+      bindStudioSlider('sl_contrast', 'val_contrast', v => v.toFixed(2));
+      bindStudioSlider('sl_gamma', 'val_gamma', v => v.toFixed(2));
+      bindStudioSlider('sl_saturation', 'val_saturation', v => v.toFixed(2));
+      bindStudioSlider('sl_temp', 'val_temp', v => (v >= 0 ? '+' : '') + v.toFixed(2));
+      bindStudioSlider('sl_sharp', 'val_sharp', v => v.toFixed(2));
+      bindStudioSlider('sl_denoise', 'val_denoise', v => v.toFixed(1));
+      bindStudioSlider('sl_audio_denoise', 'val_audio_denoise', v => `${Math.round(v)} dB`);
+      bindStudioSlider('sl_audio_gain', 'val_audio_gain', v => (v >= 0 ? '+' : '') + Math.round(v) + ' dB');
+      setAudioMode('voz_motor');
+
+      $('mediaModal').classList.add('open');
+      refreshVersionStrip(f.name);
+      if (lastStateData && lastStateData.active_job && lastStateData.active_job.status === 'running') {
+        const aj = lastStateData.active_job;
+        setStudioButtonsDisabled(true);
+        $('enhanceProgressBox').classList.add('open');
+        $('btnCancelJob').disabled = false;
+        $('enhanceProgressText').textContent = `Processando ${aj.out_name}...`;
+        $('enhanceProgressFill').style.width = (aj.progress || 2) + '%';
+        $('enhanceProgressPct').textContent = `${aj.progress || 0}% (${aj.elapsed_s || 0}s)`;
+        pollStudioJob(aj.job_id, (st) => {
+          const r = st.result;
+          showToast(`Concluído (${st.elapsed_s}s): ${r.name}`);
+          openSourceFromGlobal(encodeURIComponent(r.name));
+        });
+      }
+    }
+
+    window.testRealPreview5s = async () => {
+      if (!activeStudioFile) return;
+      const vid = $('modalVideo');
+      const ts = vid ? (vid.currentTime || 0) : 0;
+      if (vid && !vid.paused) vid.pause();
+      const payload = {
+        name: activeStudioFile.name,
+        timestamp_s: ts,
+        watermark: watermarkMode,
+        stab_passes: parseInt($('sl_stab').value, 10),
+        qual_passes: parseInt($('sl_qual').value, 10),
+        iso_gain: parseFloat($('sl_iso').value),
+        contrast: parseFloat($('sl_contrast').value),
+        gamma: parseFloat($('sl_gamma').value),
+        saturation: parseFloat($('sl_saturation').value),
+        temp: parseFloat($('sl_temp').value),
+        sharpness: parseFloat($('sl_sharp').value),
+        denoise: parseFloat($('sl_denoise').value),
+        audio_mode: audioMode,
+        audio_denoise: parseFloat($('sl_audio_denoise')?.value ?? 12),
+        audio_gain: parseFloat($('sl_audio_gain')?.value ?? 0),
+        gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
+      };
+      logUI('click_preview_5s', `${payload.name}@${ts.toFixed(1)}s`);
+      setStudioButtonsDisabled(true);
+      const pbox = $('enhanceProgressBox');
+      pbox.classList.add('open');
+      $('btnCancelJob').disabled = true;
+      $('enhanceProgressFill').style.width = '45%';
+      $('enhanceProgressPct').textContent = '5s';
+      $('enhanceProgressText').textContent = `Gerando prévia real de 5s com ffmpeg...`;
+      try {
+        const res = await api('/api/files/preview-clip', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          activePreviewClipUrl = res.preview_url;
+          activePreviewClipTime = res.timestamp_s || 0;
+          compareMode = 'curtain';
+          renderPlayerStage();
+          showToast(`Prévia real 5s pronta (${res.elapsed_s}s)! Arraste a Cortina para comparar.`);
+        } else {
+          showToast('Erro na prévia 5s: ' + res.error);
+        }
+      } catch (e) {
+        showToast('Erro: ' + e.message);
+      } finally {
+        setStudioButtonsDisabled(false);
+        pbox.classList.remove('open');
+      }
+    };
+
+    window.setSourceMode = (orig) => {
+      useOriginalSource = !!orig;
+      $('btnSrcCurrent')?.classList.toggle('primary', !useOriginalSource);
+      $('btnSrcOrig')?.classList.toggle('primary', useOriginalSource);
+    };
+
+    let activeJobId = null;
+
+    function setStudioButtonsDisabled(disabled) {
+      document.querySelectorAll('.studio-panel button').forEach(b => {
+        if (b.id !== 'btnCancelJob') b.disabled = disabled;
+      });
+    }
+
+    window.cancelActiveJob = async () => {
+      if (!activeJobId) return;
+      logUI('click_cancel_job', activeJobId);
+      $('btnCancelJob').disabled = true;
+      await fetch('/api/enhance/cancel/' + activeJobId, { method: 'POST' }).catch(() => {});
+    };
+
+    function pollStudioJob(jobId, onSuccess) {
+      activeJobId = jobId;
+      if (activeJobPoll) clearInterval(activeJobPoll);
+      activeJobPoll = setInterval(async () => {
+        try {
+          const st = await api('/api/enhance/status/' + jobId);
+          if (!st.ok) return;
+          const pct = st.progress || 0;
+          const fr = st.frames ? ` · ${st.frames} frames` : '';
+          $('enhanceProgressFill').style.width = pct + '%';
+          $('enhanceProgressPct').textContent = `${pct}% (${st.elapsed_s || 0}s${fr})`;
+          if (st.status === 'done' && st.result) {
+            clearInterval(activeJobPoll);
+            activeJobPoll = null;
+            activeJobId = null;
+            onSuccess(st);
+          } else if (st.status === 'error' || st.status === 'cancelled') {
+            clearInterval(activeJobPoll);
+            activeJobPoll = null;
+            activeJobId = null;
+            showToast(st.status === 'cancelled' ? 'Processamento cancelado.' : ('Erro no processamento: ' + st.error));
+            setStudioButtonsDisabled(false);
+            $('enhanceProgressBox').classList.remove('open');
+          }
+        } catch (e) {}
+      }, 600);
+    }
+
+    window.runExport = async (format) => {
+      if (!activeStudioFile) return;
+      logUI('click_export', `${activeStudioFile.name}:${format}`);
+      setStudioButtonsDisabled(true);
+      const pbox = $('enhanceProgressBox');
+      pbox.classList.add('open');
+      $('btnCancelJob').disabled = false;
+      $('enhanceProgressFill').style.width = '2%';
+      $('enhanceProgressPct').textContent = '0%';
+      $('enhanceProgressText').textContent = `Exportando ${format.toUpperCase()}...`;
+      try {
+        const res = await api('/api/files/export', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: activeStudioFile.name,
+            format,
+            watermark: watermarkMode,
+            audio_mode: audioMode,
+            audio_denoise: parseFloat($('sl_audio_denoise')?.value ?? 12),
+            audio_gain: parseFloat($('sl_audio_gain')?.value ?? 0),
+          }),
+        });
+        if (!res.ok) {
+          showToast('Erro ao exportar: ' + res.error);
+          setStudioButtonsDisabled(false);
+          pbox.classList.remove('open');
+          return;
+        }
+        pollStudioJob(res.job_id, (st) => {
+          const r = st.result;
+          showToast(`Exportação concluída (${st.elapsed_s}s): ${r.name}`);
+          const newItem = {
+            index: -1, file_num: -1, type: 0, kind: r.kind || 'video',
+            name: r.name,
+            timestamp: new Date().toISOString().slice(0, 19).replace('T', ' '),
+            day: new Date().toLocaleDateString('pt-BR'),
+            time: new Date().toLocaleTimeString('pt-BR'),
+            size_kb: r.size_kb, size_display: r.size_display,
+            downloaded: true, local_only: true, thumb_hd: true,
+            local_url: r.local_url, thumb_url: r.thumb_url,
+          };
+          cachedFiles = [newItem, ...cachedFiles.filter(x => x.name !== r.name)];
+          renderFiles();
+          openLocalInModal(newItem);
+        });
+      } catch (e) {
+        showToast('Erro: ' + e.message);
+        setStudioButtonsDisabled(false);
+        pbox.classList.remove('open');
+      }
+    };
+
+    window.runStudioEnhance = async () => {
+      if (!activeStudioFile) return;
+      const payload = {
+        name: activeStudioFile.name,
+        use_original: useOriginalSource,
+        watermark: watermarkMode,
+        stab_passes: parseInt($('sl_stab').value, 10),
+        qual_passes: parseInt($('sl_qual').value, 10),
+        iso_gain: parseFloat($('sl_iso').value),
+        contrast: parseFloat($('sl_contrast').value),
+        gamma: parseFloat($('sl_gamma').value),
+        saturation: parseFloat($('sl_saturation').value),
+        temp: parseFloat($('sl_temp').value),
+        sharpness: parseFloat($('sl_sharp').value),
+        denoise: parseFloat($('sl_denoise').value),
+        audio_mode: audioMode,
+        audio_denoise: parseFloat($('sl_audio_denoise')?.value ?? 12),
+        audio_gain: parseFloat($('sl_audio_gain')?.value ?? 0),
+        gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
+      };
+      logUI('click_enhance_studio', `${payload.name} stab=${payload.stab_passes} qual=${payload.qual_passes} wm=${watermarkMode}`);
+
+      setStudioButtonsDisabled(true);
+      const pbox = $('enhanceProgressBox');
+      pbox.classList.add('open');
+      $('btnCancelJob').disabled = false;
+      $('enhanceProgressFill').style.width = '2%';
+      $('enhanceProgressPct').textContent = '0%';
+      $('enhanceProgressText').textContent = `Processando (${payload.stab_passes}× estab, ${payload.qual_passes}× qual)...`;
+
+      try {
+        const startRes = await api('/api/files/enhance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!startRes.ok) {
+          showToast('Erro ao iniciar: ' + startRes.error);
+          setStudioButtonsDisabled(false);
+          pbox.classList.remove('open');
+          return;
+        }
+        pollStudioJob(startRes.job_id, (st) => {
+          const r = st.result;
+          showToast(`Versão ${r.label} pronta (${st.elapsed_s}s): ${r.name}`);
+          const newItem = {
+            index: -1, file_num: -1, type: 0, kind: 'video',
+            name: r.name,
+            timestamp: new Date().toISOString().slice(0, 19).replace('T', ' '),
+            day: new Date().toLocaleDateString('pt-BR'),
+            time: new Date().toLocaleTimeString('pt-BR'),
+            size_kb: r.size_kb, size_display: r.size_display,
+            downloaded: true, local_only: true, thumb_hd: true,
+            local_url: r.local_url, thumb_url: r.thumb_url,
+          };
+          cachedFiles = [newItem, ...cachedFiles.filter(x => x.name !== r.name)];
+          renderFiles();
+          openLocalInModal(newItem);
+        });
+      } catch (e) {
+        showToast('Erro: ' + e.message);
+        setStudioButtonsDisabled(false);
+        pbox.classList.remove('open');
+      }
+    };
+
+    function closeModal() {
+      if (activeJobPoll) { clearInterval(activeJobPoll); activeJobPoll = null; }
+      activeStudioFile = null;
+      $('mediaModal').classList.remove('open');
+      $('modalBody').innerHTML = '';
+      $('modalToolbar').innerHTML = '';
+      $('modalToolbar').style.display = 'none';
+    }
+
+    $('btnCloseModal').addEventListener('click', closeModal);
+    $('mediaModal').addEventListener('click', (e) => {
+      if (e.target === $('mediaModal')) closeModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && $('mediaModal').classList.contains('open')) closeModal();
+    });
+
+    document.querySelectorAll('.seg-filter').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentFilter = btn.dataset.filter;
+        document.querySelectorAll('.seg-filter').forEach(b => b.classList.toggle('active', b === btn));
+        renderFiles();
+      });
+    });
+
+    document.querySelectorAll('.seg-sort').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentSort = btn.dataset.sort;
+        document.querySelectorAll('.seg-sort').forEach(b => b.classList.toggle('active', b === btn));
+        renderFiles();
+      });
+    });
+
+    $('btnRefreshFiles').addEventListener('click', loadFiles);
+
+    async function loadSettings() {
+      $('btnRefreshSettings').disabled = true;
+      try {
+        const res = await api('/api/settings');
+        const list = $('settingsList');
+        if (!res.ok && (!res.settings || !res.settings.length)) {
+          list.innerHTML = `<div class="sub">Erro ao ler configurações: ${res.error}</div>`;
+          return;
+        }
+        list.innerHTML = (res.settings || []).map(st => {
+          const isAction = st.id_int === 0x207;
+          const isReadOnly = st.type === '0x03' || st.values.length <= 1;
+          let right = '';
+          if (isAction) {
+            right = `<span class="sub">Protegido (use o app móvel se quiser formatar)</span>`;
+          } else if (isReadOnly && st.values.length === 1) {
+            right = `<span class="pill">${st.values[0].name}</span>`;
+          } else {
+            right = `<div class="seg-group">` + st.values.map(v => `
+              <button class="seg-btn ${st.current_int === v.id_int ? 'active' : ''}"
+                onclick="updateSetting('${st.id}', '${v.id}')">${v.name}</button>
+            `).join('') + `</div>`;
+          }
+          return `
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">${st.name}</div>
+                <div class="setting-id">${st.raw_name} · ID ${st.id}</div>
+              </div>
+              ${right}
+            </div>
+          `;
+        }).join('');
+      } finally {
+        $('btnRefreshSettings').disabled = false;
+      }
+    }
+
+    window.updateSetting = async (id, value) => {
+      try {
+        const res = await api('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, value }),
+        });
+        if (res.ok) {
+          showToast('Configuração aplicada!');
+          loadSettings();
+        } else {
+          showToast('Erro ao salvar: ' + res.error);
+        }
+      } catch (e) {
+        showToast('Servidor local offline ou erro: ' + e.message);
+      }
+    };
+
+    $('btnRefreshSettings').addEventListener('click', loadSettings);
+
+    refreshState();
+  </script>
+</body>
+</html>
