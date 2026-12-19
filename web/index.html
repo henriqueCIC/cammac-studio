@@ -1561,6 +1561,7 @@
         stab_passes: parseInt($('sl_stab')?.value ?? 15, 10),
         qual_passes: parseInt($('sl_qual')?.value ?? 5, 10),
         gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
+        lens_linear: $('chkLensLinear') ? !!$('chkLensLinear').checked : true,
         watermark: watermarkMode,
         iso_gain: parseFloat($('sl_iso')?.value ?? STUDIO_DEFAULTS.iso_gain),
         contrast: parseFloat($('sl_contrast')?.value ?? STUDIO_DEFAULTS.contrast),
@@ -1617,6 +1618,7 @@
         setSlider('sl_audio_denoise', p.audio_denoise);
         setSlider('sl_audio_gain', p.audio_gain);
         if ($('chkGpuHdr') && p.gpu_hdr !== undefined) $('chkGpuHdr').checked = !!p.gpu_hdr;
+        if ($('chkLensLinear') && p.lens_linear !== undefined) $('chkLensLinear').checked = !!p.lens_linear;
         if (p.watermark) setWatermarkMode(p.watermark);
         if (p.audio_mode) setAudioMode(p.audio_mode);
         if (p.stab_engine) setStabEngine(p.stab_engine);
@@ -2080,6 +2082,10 @@
               <span>✨ Metal HDR GPU (recuperar céu/sombras)</span>
               <input id="chkGpuHdr" type="checkbox" checked style="accent-color:var(--accent)" />
             </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted);cursor:pointer">
+              <span>📐 Lente Linear (estilo GoPro · endireita bordas)</span>
+              <input id="chkLensLinear" type="checkbox" checked style="accent-color:var(--accent)" />
+            </label>
             <div class="slider-row">
               <div class="slider-head"><span>ISO Pós / Exposição (brilho)</span><span id="val_iso" class="val">+0.00</span></div>
               <input id="sl_iso" type="range" min="-0.35" max="0.40" step="0.01" value="0.00" />
@@ -2179,6 +2185,7 @@
       setAudioMode('voz_motor');
       setStabEngine('v2');
       $('chkGpuHdr')?.addEventListener('change', schedulePresetSave);
+      $('chkLensLinear')?.addEventListener('change', schedulePresetSave);
 
       const vidEl = $('modalVideo');
       if (vidEl) {
@@ -2230,6 +2237,7 @@
         audio_denoise: parseFloat($('sl_audio_denoise')?.value ?? 12),
         audio_gain: parseFloat($('sl_audio_gain')?.value ?? 0),
         gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
+        lens_linear: $('chkLensLinear') ? !!$('chkLensLinear').checked : true,
         stab_engine: stabEngine,
       };
       logUI('click_preview_5s', `${payload.name}@${ts.toFixed(1)}s eng=${stabEngine}`);
@@ -2464,6 +2472,7 @@
         audio_denoise: parseFloat($('sl_audio_denoise')?.value ?? 12),
         audio_gain: parseFloat($('sl_audio_gain')?.value ?? 0),
         gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
+        lens_linear: $('chkLensLinear') ? !!$('chkLensLinear').checked : true,
         stab_engine: stabEngine,
       };
       logUI('click_enhance_studio', `${payload.name} eng=${stabEngine} stab=${payload.stab_passes} qual=${payload.qual_passes} wm=${watermarkMode}`);

@@ -942,6 +942,7 @@ class CameraController:
             "denoise": clamp(params.get("denoise"), 0.0, 8.0, 1.5),
             "qual_passes": int(qual_passes),
             "gpu_hdr": bool(hdr_boost),
+            "lens_linear": bool(params.get("lens_linear", True)),
             "watermark": str(params.get("watermark", "off")).lower(),
             "bitrate_mbps": float(bitrate_mbps),
         }
@@ -1318,7 +1319,7 @@ class CameraController:
         if not safe_name or not isinstance(preset, dict):
             return {"ok": False, "error": "Nome ou preset invalido"}
         allowed_keys = {
-            "stab_engine", "stab_passes", "qual_passes", "gpu_hdr", "watermark",
+            "stab_engine", "stab_passes", "qual_passes", "gpu_hdr", "lens_linear", "watermark",
             "iso_gain", "contrast", "gamma", "saturation", "temp", "sharpness",
             "denoise", "audio_mode", "audio_denoise", "audio_gain",
             "trim_start", "trim_end", "use_original",

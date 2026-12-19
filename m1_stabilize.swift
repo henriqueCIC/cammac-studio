@@ -21,6 +21,7 @@ struct StudioFilterConfig: Codable {
     var denoise: Double?
     var qual_passes: Int?
     var gpu_hdr: Bool?
+    var lens_linear: Bool?
     var watermark: String?
     var bitrate_mbps: Double?
 }
@@ -207,6 +208,7 @@ if let fPath = filtersPath, let data = try? Data(contentsOf: URL(fileURLWithPath
 }
 
 let hdrBoost = filterCfg?.gpu_hdr ?? hdrBoostArg
+let useLensLinear = useHomography && (filterCfg?.lens_linear ?? true)
 let targetBitrateMbps = max(6.0, min(35.0, filterCfg?.bitrate_mbps ?? (filterCfg != nil ? 18.0 : 24.0)))
 
 let inURL = URL(fileURLWithPath: inPath)
@@ -242,9 +244,95 @@ var compX: [Double] = []
 var compY: [Double] = []
 var compRoll: [Double] = []
 var smoothZoom: [Double] = []
+var rawLuma: [Double] = []
+var smoothLuma: [Double] = []
+
+let fullRectGlobal = CGRect(x: 0, y: 0, width: w, height: h)
+let linearKernel: CIWarpKernel? = {
+    guard useLensLinear else { return nil }
+    let src = """
+    kernel vec2 radialUndistort(float cx, float cy, float invR, float k1, float zoom) {
+        vec2 dc = destCoord() - vec2(cx, cy);
+        vec2 nd = (dc / zoom) * invR;
+        float r2 = dot(nd, nd);
+        float factor = 1.0 + k1 * r2;
+        return vec2(cx, cy) + (dc / zoom) * factor;
+    }
+    """
+    return CIWarpKernel(source: src)
+}()
+let linearK1: Float = -0.12
+let linearZoom: Float = {
+    let cx = Double(w) * 0.5, cy = Double(h) * 0.5
+    let rEdgeY = cy / sqrt(cx * cx + cy * cy)
+    var z: Double = 0.975
+    for _ in 0..<8 {
+        let f = 1.0 + Double(linearK1) * (rEdgeY / z) * (rEdgeY / z)
+        z = f / 0.994
+    }
+    return Float(max(0.88, min(1.05, z)))
+}()
+let linearInvR = Float(1.0 / sqrt(Double(w) * Double(w) * 0.25 + Double(h) * Double(h) * 0.25))
+
+func applyLinearLensIfNeeded(_ input: CIImage) -> CIImage {
+    guard let k = linearKernel else { return input }
+    let fCx = Float(w) * 0.5, fCy = Float(h) * 0.5
+    return k.apply(
+        extent: fullRectGlobal,
+        roiCallback: { _, _ in fullRectGlobal },
+        image: input.clampedToExtent(),
+        arguments: [fCx, fCy, linearInvR, linearK1, linearZoom]
+    )?.cropped(to: fullRectGlobal) ?? input
+}
+
+func gaussianSmooth1D(_ src: [Double], sigma: Double) -> [Double] {
+    let n = src.count
+    if n <= 2 || sigma < 0.6 { return src }
+    let radius = max(2, min(n - 1, Int(ceil(sigma * 2.2))))
+    var weights = [Double](repeating: 0.0, count: radius * 2 + 1)
+    var wSum = 0.0
+    for k in -radius...radius {
+        let wt = exp(-0.5 * Double(k * k) / (sigma * sigma))
+        weights[k + radius] = wt
+        wSum += wt
+    }
+    for i in 0..<weights.count { weights[i] /= wSum }
+    var dst = [Double](repeating: 0.0, count: n)
+    for i in 0..<n {
+        var acc = 0.0
+        for k in -radius...radius {
+            var j = i + k
+            if j < 0 { j = -j }
+            if j >= n { j = 2 * n - 2 - j }
+            j = max(0, min(n - 1, j))
+            acc += src[j] * weights[k + radius]
+        }
+        dst[i] = acc
+    }
+    return dst
+}
+
+func sampleCGMeanLuma(_ cg: CGImage) -> Double {
+    guard let prov = cg.dataProvider, let data = prov.data,
+          let ptr = CFDataGetBytePtr(data) else { return 0.5 }
+    let len = CFDataGetLength(data)
+    let stride = max(4, (len / 4) / 48 * 4)
+    var sum = 0.0
+    var cnt = 0
+    var pos = 0
+    while pos + 3 < len {
+        // BGRA ou RGBA aproximado (0.299/0.587/0.114; media simples da mesma magnitude de exposicao)
+        let r = Double(ptr[pos])
+        let g = Double(ptr[pos + 1])
+        let b = Double(ptr[pos + 2])
+        sum += (0.25 * r + 0.55 * g + 0.20 * b) / 255.0
+        cnt += 1
+        pos += stride
+    }
+    return cnt > 0 ? max(0.05, sum / Double(cnt)) : 0.5
+}
 
 if doStab {
-    // ROI equilibrado: exclui tanque/guidao abaixo de 26% e excesso de ceu vazio acima de 88%
     let roiRect = useHomography
         ? CGRect(x: Double(w) * 0.16, y: Double(h) * 0.26, width: Double(w) * 0.68, height: Double(h) * 0.62)
         : CGRect(x: Double(w) * 0.16, y: Double(h) * 0.28, width: Double(w) * 0.68, height: Double(h) * 0.62)
@@ -280,8 +368,11 @@ if doStab {
     let seqHandler = VNSequenceRequestHandler()
 
     if useHomography {
-        // Producer -> Consumer assincrono (max 2 CGImages na RAM) sobrepondo VideoToolbox Decoder e Vision/ANE
-        let trackQueue = BoundedSlotQueue<CGImage>(capacity: 2)
+        struct TrackSample {
+            let main: CGImage
+            let luma: Double
+        }
+        let trackQueue = BoundedSlotQueue<TrackSample>(capacity: 2)
         let decThread = DispatchQueue(label: "cammac.v2.track.decoder", qos: .userInitiated)
         decThread.async {
             var count = 0
@@ -293,7 +384,8 @@ if doStab {
                         let baseCrop = CIImage(cvPixelBuffer: pb, options: [.colorSpace: NSNull()]).cropped(to: roiRect)
                         let curCrop = baseCrop.transformed(by: originShiftTf).transformed(by: scaleTf)
                         if let curCG = ciCtx.createCGImage(curCrop, from: cgCropRect) {
-                            trackQueue.push(curCG)
+                            let lm = sampleCGMeanLuma(curCG)
+                            trackQueue.push(TrackSample(main: curCG, luma: lm))
                             count += 1
                         }
                         produced = true
@@ -304,17 +396,18 @@ if doStab {
             trackQueue.close()
         }
 
-        var prevCG: CGImage? = nil
+        var prevSample: TrackSample? = nil
         var fIdx = 0
-        while let curCG = trackQueue.pop() {
+        while let smp = trackQueue.pop() {
             var dx = 0.0
             var dy = 0.0
             var dRoll = 0.0
             var outlier = false
-            if let pCG = prevCG {
+            rawLuma.append(smp.luma)
+            if let pSmp = prevSample {
                 autoreleasepool {
-                    let req = VNHomographicImageRegistrationRequest(targetedCGImage: curCG, orientation: .up)
-                    try? seqHandler.perform([req], on: pCG, orientation: .up)
+                    let req = VNHomographicImageRegistrationRequest(targetedCGImage: smp.main, orientation: .up)
+                    try? seqHandler.perform([req], on: pSmp.main, orientation: .up)
                     if let obs = req.results?.first as? VNImageHomographicAlignmentObservation {
                         let mInv = simd_inverse(obs.warpTransform)
                         let pOut = simd_mul(mInv, SIMD3<Float>(rcx, rcy, 1.0))
@@ -344,11 +437,14 @@ if doStab {
             deltasY.append(dy)
             deltasRoll.append(dRoll)
             isOutlier.append(outlier)
-            prevCG = curCG
+            prevSample = smp
             fIdx += 1
             if fIdx % 12 == 0 {
                 thermalGuard.throttleIfNeeded()
             }
+        }
+        if rawLuma.count > 4 {
+            smoothLuma = gaussianSmooth1D(rawLuma, sigma: 20.0)
         }
     } else {
         var prevCrop: CIImage? = nil
@@ -425,33 +521,6 @@ if doStab {
         rawX[i] = rawX[i - 1] * leak + deltasX[i]
         rawY[i] = rawY[i - 1] * leak + deltasY[i]
         rawRoll[i] = rawRoll[i - 1] * leakRoll + deltasRoll[i]
-    }
-
-    func gaussianSmooth1D(_ src: [Double], sigma: Double) -> [Double] {
-        let n = src.count
-        if n <= 2 || sigma < 0.6 { return src }
-        let radius = max(2, min(n - 1, Int(ceil(sigma * 2.2))))
-        var weights = [Double](repeating: 0.0, count: radius * 2 + 1)
-        var wSum = 0.0
-        for k in -radius...radius {
-            let wt = exp(-0.5 * Double(k * k) / (sigma * sigma))
-            weights[k + radius] = wt
-            wSum += wt
-        }
-        for i in 0..<weights.count { weights[i] /= wSum }
-        var dst = [Double](repeating: 0.0, count: n)
-        for i in 0..<n {
-            var acc = 0.0
-            for k in -radius...radius {
-                var j = i + k
-                if j < 0 { j = -j }
-                if j >= n { j = 2 * n - 2 - j }
-                j = max(0, min(n - 1, j))
-                acc += src[j] * weights[k + radius]
-            }
-            dst[i] = acc
-        }
-        return dst
     }
 
     var smoothX = rawX
@@ -918,22 +987,21 @@ while let activePB = curPB {
     let nextPB: CVPixelBuffer? = renderQueue.pop()
     if doStab && idx >= compX.count { break }
     autoreleasepool {
-        let curRaw = CIImage(cvPixelBuffer: activePB, options: [.colorSpace: NSNull()])
+        let curRaw = applyLinearLensIfNeeded(CIImage(cvPixelBuffer: activePB, options: [.colorSpace: NSNull()]))
         var img = curRaw
 
         if doStab {
             let tf = frameTransform(idx)
             if renderV2Gpu && needsTemporalBorderFill(tf) {
-                // Em tranco forte de quebra-molas que supere 1.12x zoom, preenche fresta na borda com frames vizinhos alinhados
                 var comp = curRaw.clampedToExtent().transformed(by: tf).cropped(to: fullRect)
                 if let pPB = prevPB, idx > 0 {
-                    let pImg = CIImage(cvPixelBuffer: pPB, options: [.colorSpace: NSNull()])
+                    let pImg = applyLinearLensIfNeeded(CIImage(cvPixelBuffer: pPB, options: [.colorSpace: NSNull()]))
                         .transformed(by: frameTransform(idx - 1))
                         .cropped(to: fullRect)
                     comp = pImg.composited(over: comp)
                 }
                 if let nPB = nextPB, (idx + 1) < compX.count {
-                    let nImg = CIImage(cvPixelBuffer: nPB, options: [.colorSpace: NSNull()])
+                    let nImg = applyLinearLensIfNeeded(CIImage(cvPixelBuffer: nPB, options: [.colorSpace: NSNull()]))
                         .transformed(by: frameTransform(idx + 1))
                         .cropped(to: fullRect)
                     comp = nImg.composited(over: comp)
@@ -942,6 +1010,17 @@ while let activePB = curPB {
                 img = fg.composited(over: comp).cropped(to: fullRect)
             } else {
                 img = curRaw.clampedToExtent().transformed(by: tf).cropped(to: fullRect)
+            }
+        }
+
+        // Suavizacao temporal sutil de exposicao (evita piscadas sol <-> sombra)
+        if hdrBoost && idx < rawLuma.count && idx < smoothLuma.count {
+            let ratio = smoothLuma[idx] / max(0.05, rawLuma[idx])
+            let dEV = max(-0.15, min(0.15, log2(max(0.5, ratio)) * 0.40))
+            if abs(dEV) >= 0.015, let expF = CIFilter(name: "CIExposureAdjust") {
+                expF.setValue(img, forKey: kCIInputImageKey)
+                expF.setValue(dEV, forKey: kCIInputEVKey)
+                if let o = expF.outputImage { img = o.cropped(to: fullRect) }
             }
         }
 
