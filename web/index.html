@@ -2148,8 +2148,10 @@
           if (!st.ok) return;
           const pct = st.progress || 0;
           const fr = st.frames ? ` · ${st.frames} frames` : '';
+          const th = st.thermal_state || 'nominal';
+          const thBadge = th === 'nominal' ? ' · 🟢 .nominal' : (th === 'fair' ? ' · 🟡 .fair (teto)' : ` · 🔴 ${th} (pausa)`);
           $('enhanceProgressFill').style.width = pct + '%';
-          $('enhanceProgressPct').textContent = `${pct}% (${st.elapsed_s || 0}s${fr})`;
+          $('enhanceProgressPct').textContent = `${pct}% (${st.elapsed_s || 0}s${fr}${thBadge})`;
           if (st.status === 'done' && st.result) {
             clearInterval(activeJobPoll);
             activeJobPoll = null;
