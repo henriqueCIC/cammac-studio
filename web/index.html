@@ -516,8 +516,35 @@
       gap: 16px;
       align-items: start;
     }
+    .studio-player-col {
+      position: sticky;
+      top: 6px;
+    }
+    .trim-box {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.02);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+    }
+    .trim-input {
+      width: 68px;
+      background: #0d131d;
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
     @media (max-width: 880px) {
       .studio-layout { grid-template-columns: 1fr; }
+      .studio-player-col { position: static; }
     }
     .version-strip {
       display: flex;
@@ -1525,12 +1552,105 @@
       vid.style.filter = `brightness(${bright.toFixed(2)}) contrast(${con.toFixed(2)}) saturate(${sat.toFixed(2)}) hue-rotate(${hue.toFixed(1)}deg)${sharpFilter}`;
     }
 
+    let isRestoringPreset = false;
+    let presetSaveTimer = null;
+
+    function collectStudioPreset() {
+      return {
+        stab_engine: stabEngine,
+        stab_passes: parseInt($('sl_stab')?.value ?? 15, 10),
+        qual_passes: parseInt($('sl_qual')?.value ?? 5, 10),
+        gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
+        watermark: watermarkMode,
+        iso_gain: parseFloat($('sl_iso')?.value ?? STUDIO_DEFAULTS.iso_gain),
+        contrast: parseFloat($('sl_contrast')?.value ?? STUDIO_DEFAULTS.contrast),
+        gamma: parseFloat($('sl_gamma')?.value ?? STUDIO_DEFAULTS.gamma),
+        saturation: parseFloat($('sl_saturation')?.value ?? STUDIO_DEFAULTS.saturation),
+        temp: parseFloat($('sl_temp')?.value ?? STUDIO_DEFAULTS.temp),
+        sharpness: parseFloat($('sl_sharp')?.value ?? STUDIO_DEFAULTS.sharpness),
+        denoise: parseFloat($('sl_denoise')?.value ?? STUDIO_DEFAULTS.denoise),
+        audio_mode: audioMode,
+        audio_denoise: parseFloat($('sl_audio_denoise')?.value ?? STUDIO_DEFAULTS.audio_denoise),
+        audio_gain: parseFloat($('sl_audio_gain')?.value ?? STUDIO_DEFAULTS.audio_gain),
+        trim_start: parseFloat($('trimStartInput')?.value || 0) || 0,
+        trim_end: parseFloat($('trimEndInput')?.value || 0) || 0,
+        use_original: !!useOriginalSource,
+      };
+    }
+
+    function schedulePresetSave() {
+      if (isRestoringPreset || !activeStudioFile || activeStudioFile.kind === 'photo') return;
+      const name = activeStudioFile.name;
+      const preset = collectStudioPreset();
+      try { localStorage.setItem('cammac_preset_' + name, JSON.stringify(preset)); } catch (e) {}
+      if (presetSaveTimer) clearTimeout(presetSaveTimer);
+      presetSaveTimer = setTimeout(() => {
+        fetch('/api/files/preset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, preset }),
+        }).catch(() => {});
+      }, 450);
+    }
+
+    function applyStudioPreset(p) {
+      if (!p || typeof p !== 'object' || !Object.keys(p).length) return;
+      isRestoringPreset = true;
+      try {
+        const setSlider = (id, val) => {
+          const el = $(id);
+          if (!el || val === undefined || val === null || Number.isNaN(Number(val))) return;
+          const mn = el.min !== '' ? parseFloat(el.min) : -Infinity;
+          const mx = el.max !== '' ? parseFloat(el.max) : Infinity;
+          el.value = Math.max(mn, Math.min(mx, Number(val)));
+          el.dispatchEvent(new Event('input'));
+        };
+        setSlider('sl_stab', p.stab_passes);
+        setSlider('sl_qual', p.qual_passes);
+        setSlider('sl_iso', p.iso_gain);
+        setSlider('sl_contrast', p.contrast);
+        setSlider('sl_gamma', p.gamma);
+        setSlider('sl_saturation', p.saturation);
+        setSlider('sl_temp', p.temp);
+        setSlider('sl_sharp', p.sharpness);
+        setSlider('sl_denoise', p.denoise);
+        setSlider('sl_audio_denoise', p.audio_denoise);
+        setSlider('sl_audio_gain', p.audio_gain);
+        if ($('chkGpuHdr') && p.gpu_hdr !== undefined) $('chkGpuHdr').checked = !!p.gpu_hdr;
+        if (p.watermark) setWatermarkMode(p.watermark);
+        if (p.audio_mode) setAudioMode(p.audio_mode);
+        if (p.stab_engine) setStabEngine(p.stab_engine);
+        if (p.use_original !== undefined) setSourceMode(!!p.use_original);
+        if ($('trimStartInput') && Number(p.trim_start) > 0) $('trimStartInput').value = Number(p.trim_start).toFixed(1);
+        if ($('trimEndInput') && Number(p.trim_end) > 0) $('trimEndInput').value = Number(p.trim_end).toFixed(1);
+      } finally {
+        isRestoringPreset = false;
+      }
+    }
+
+    async function loadAndRestorePreset(fileName) {
+      let localP = null;
+      try {
+        const raw = localStorage.getItem('cammac_preset_' + fileName);
+        if (raw) localP = JSON.parse(raw);
+      } catch (e) {}
+      try {
+        const res = await api('/api/files/preset?name=' + encodeURIComponent(fileName));
+        if (res.ok && res.preset && Object.keys(res.preset).length) {
+          applyStudioPreset(res.preset);
+          return;
+        }
+      } catch (e) {}
+      if (localP) applyStudioPreset(localP);
+    }
+
     function bindStudioSlider(id, valId, fmt) {
       const el = $(id);
       if (!el) return;
       const update = () => {
         $(valId).textContent = fmt(parseFloat(el.value));
         applyLiveVideoPreview();
+        schedulePresetSave();
       };
       el.addEventListener('input', update);
       update();
@@ -1576,6 +1696,7 @@
       const mCrop = $('wmMaskCrop');
       if (mDel) mDel.style.display = mode === 'delogo' ? 'block' : 'none';
       if (mCrop) mCrop.style.display = mode === 'crop' ? 'block' : 'none';
+      schedulePresetSave();
     };
 
     window.setAudioMode = (mode) => {
@@ -1588,12 +1709,14 @@
         const noAdjust = (audioMode === 'original' || audioMode === 'mute');
         wrap.style.opacity = noAdjust ? '0.45' : '1';
       }
+      schedulePresetSave();
     };
 
     window.setStabEngine = (eng) => {
       stabEngine = eng === 'v1' ? 'v1' : 'v2';
       $('se_v2')?.classList.toggle('primary', stabEngine === 'v2');
       $('se_v1')?.classList.toggle('primary', stabEngine === 'v1');
+      schedulePresetSave();
     };
 
     function applyCompareAudio() {
@@ -1872,7 +1995,7 @@
       $('modalToolbar').innerHTML = '';
       $('modalBody').innerHTML = `
         <div class="studio-layout">
-          <div>
+          <div class="studio-player-col">
             <div class="player-top-bar">
               <div class="controls-group">
                 <button id="cmp_single" class="btn sm primary" onclick="setCompareMode('single')">Player Normal</button>
@@ -1899,6 +2022,17 @@
               </div>
             </div>
             <div id="versionStrip" class="version-strip"></div>
+            <div class="trim-box">
+              <strong style="color:var(--text)">✂️ Cortar:</strong>
+              <label style="color:var(--muted)">Início (s)</label>
+              <input id="trimStartInput" class="trim-input" type="number" min="0" step="0.1" value="0.0" oninput="schedulePresetSave()" />
+              <button class="btn sm" onclick="markTrimPoint('start')" title="Pegar tempo atual do vídeo">📍 Início</button>
+              <label style="color:var(--muted)">Fim (s)</label>
+              <input id="trimEndInput" class="trim-input" type="number" min="0" step="0.1" value="0.0" oninput="schedulePresetSave()" />
+              <button class="btn sm" onclick="markTrimPoint('end')" title="Pegar tempo atual do vídeo">📍 Fim</button>
+              <button class="btn sm accent-purple" onclick="trimStudioVideo('new')">✂️ Novo Arquivo</button>
+              <button class="btn sm danger" onclick="trimStudioVideo('overwrite')">Substituir Atual</button>
+            </div>
           </div>
           <div class="studio-panel">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
@@ -2044,9 +2178,20 @@
       bindStudioSlider('sl_audio_gain', 'val_audio_gain', v => (v >= 0 ? '+' : '') + Math.round(v) + ' dB');
       setAudioMode('voz_motor');
       setStabEngine('v2');
+      $('chkGpuHdr')?.addEventListener('change', schedulePresetSave);
+
+      const vidEl = $('modalVideo');
+      if (vidEl) {
+        vidEl.addEventListener('loadedmetadata', () => {
+          const endEl = $('trimEndInput');
+          if (endEl && (!parseFloat(endEl.value) || parseFloat(endEl.value) <= 0) && vidEl.duration > 0) {
+            endEl.value = vidEl.duration.toFixed(1);
+          }
+        });
+      }
 
       $('mediaModal').classList.add('open');
-      refreshVersionStrip(f.name);
+      refreshVersionStrip(f.name).then(() => loadAndRestorePreset(f.name));
       if (lastStateData && lastStateData.active_job && lastStateData.active_job.status === 'running') {
         const aj = lastStateData.active_job;
         setStudioButtonsDisabled(true);
@@ -2122,6 +2267,84 @@
       useOriginalSource = !!orig;
       $('btnSrcCurrent')?.classList.toggle('primary', !useOriginalSource);
       $('btnSrcOrig')?.classList.toggle('primary', useOriginalSource);
+      schedulePresetSave();
+    };
+
+    window.markTrimPoint = (which) => {
+      const vid = $('modalVideo');
+      const cur = vid ? (vid.currentTime || 0) : 0;
+      const el = $(which === 'start' ? 'trimStartInput' : 'trimEndInput');
+      if (el) {
+        el.value = cur.toFixed(1);
+        schedulePresetSave();
+      }
+      showToast(`${which === 'start' ? 'Início' : 'Fim'} marcado em ${cur.toFixed(1)}s`);
+    };
+
+    window.trimStudioVideo = async (mode) => {
+      if (!activeStudioFile) return;
+      const vid = $('modalVideo');
+      const startS = Math.max(0, parseFloat($('trimStartInput')?.value || 0) || 0);
+      let endS = parseFloat($('trimEndInput')?.value || 0) || 0;
+      if (endS <= 0 && vid && vid.duration > 0) endS = vid.duration;
+      if (endS - startS < 0.3) {
+        showToast('Defina Início e Fim com pelo menos 0,3s de duração.');
+        return;
+      }
+      if (mode === 'overwrite') {
+        const ok = confirm(`Cortar e SUBSTITUIR "${activeStudioFile.name}" (${startS.toFixed(1)}s → ${endS.toFixed(1)}s)? Todas as configurações serão mantidas.`);
+        if (!ok) return;
+      }
+      const preset = collectStudioPreset();
+      try { localStorage.setItem('cammac_preset_' + activeStudioFile.name, JSON.stringify(preset)); } catch (e) {}
+      logUI('click_trim_video', `${activeStudioFile.name} ${startS.toFixed(1)}-${endS.toFixed(1)} mode=${mode}`);
+      setStudioButtonsDisabled(true);
+      const pbox = $('enhanceProgressBox');
+      pbox.classList.add('open');
+      $('btnCancelJob').disabled = true;
+      $('enhanceProgressFill').style.width = '55%';
+      $('enhanceProgressPct').textContent = 'Corte';
+      $('enhanceProgressText').textContent = `Cortando trecho (${startS.toFixed(1)}s → ${endS.toFixed(1)}s)...`;
+      try {
+        const res = await api('/api/files/trim', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: activeStudioFile.name,
+            start_s: startS,
+            end_s: endS,
+            mode,
+            preset,
+          }),
+        });
+        if (!res.ok) {
+          showToast('Erro no corte: ' + res.error);
+          return;
+        }
+        try {
+          const cloned = { ...preset, trim_start: 0, trim_end: 0 };
+          localStorage.setItem('cammac_preset_' + res.name, JSON.stringify(cloned));
+        } catch (e) {}
+        showToast(`Corte ${mode === 'overwrite' ? 'atualizado' : 'salvo'}: ${res.name} (${res.duration_s}s · ${res.elapsed_s}s)`);
+        const newItem = {
+          index: -1, file_num: -1, type: 0, kind: 'video',
+          name: res.name,
+          timestamp: new Date().toISOString().slice(0, 19).replace('T', ' '),
+          day: new Date().toLocaleDateString('pt-BR'),
+          time: new Date().toLocaleTimeString('pt-BR'),
+          size_kb: res.size_kb, size_display: res.size_display,
+          downloaded: true, local_only: true, thumb_hd: true,
+          local_url: res.local_url, thumb_url: res.thumb_url,
+        };
+        cachedFiles = [newItem, ...cachedFiles.filter(x => x.name !== res.name)];
+        renderFiles();
+        openLocalInModal(newItem);
+      } catch (e) {
+        showToast('Erro ao cortar: ' + e.message);
+      } finally {
+        setStudioButtonsDisabled(false);
+        pbox.classList.remove('open');
+      }
     };
 
     let activeJobId = null;

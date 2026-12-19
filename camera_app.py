@@ -43,6 +43,7 @@ CAPTURES_DIR = BASE_DIR / "captures"
 THUMB_DIR = CAPTURES_DIR / "thumbs"
 PREVIEWS_DIR = CAPTURES_DIR / "previews"
 M1_STABILIZE_BIN = BASE_DIR / "bin" / "m1_stabilize"
+STUDIO_PRESETS_PATH = CAPTURES_DIR / "studio_presets.json"
 
 
 def _format_file_item(
@@ -181,6 +182,7 @@ class CameraController:
         self.cached_files: list[dict] = []
         self.events: list[str] = []
         self.jobs_lock = threading.Lock()
+        self.presets_lock = threading.Lock()
         self.enhance_jobs: dict[str, dict] = {}
         self.job_procs: dict[str, list[subprocess.Popen]] = {}
         self.active_download: dict | None = None
@@ -1067,7 +1069,7 @@ class CameraController:
                     r_v2 = subprocess.run(
                         [
                             str(M1_STABILIZE_BIN), "--v2-gpu", str(tmp_slice), str(tmp_stab),
-                            "0", "0", str(smooth_iters), "56", "72", "1" if hdr_boost else "0", "4.5",
+                            "0", "0", str(smooth_iters), "40", "80", "1" if hdr_boost else "0", "4.5",
                             "--filters", str(tmp_cfg),
                         ],
                         capture_output=True, text=True, timeout=45,
@@ -1088,7 +1090,7 @@ class CameraController:
                     r_v2 = subprocess.run(
                         [
                             str(M1_STABILIZE_BIN), "--v2-gpu", str(tmp_slice), str(tmp_stab),
-                            "0", "0", str(smooth_iters), "56", "72", "0", "4.5",
+                            "0", "0", str(smooth_iters), "40", "80", "0", "4.5",
                         ],
                         capture_output=True, text=True, timeout=45,
                     )
@@ -1213,6 +1215,8 @@ class CameraController:
         out_name = f"PROC_{base_stem}_v{next_version:02d}.mp4"
         dst = DOWNLOADS_DIR / out_name
         job_id = uuid.uuid4().hex[:10]
+        self.save_studio_preset(src.name, params)
+        self.save_studio_preset(out_name, params)
 
         therm0 = self._get_thermal_status(force=True)
         job_info = {
@@ -1290,6 +1294,138 @@ class CameraController:
         if mode == "crop":
             return "crop=iw:ih*0.92:0:0,scale=iw:ih:flags=lanczos"
         return None
+
+    def _load_presets_map_locked(self) -> dict:
+        if STUDIO_PRESETS_PATH.is_file():
+            try:
+                data = json.loads(STUDIO_PRESETS_PATH.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data
+            except Exception:
+                pass
+        return {}
+
+    def get_studio_preset(self, name: str) -> dict:
+        safe_name = Path(str(name)).name
+        stem = self._resolve_base_stem(safe_name)
+        with self.presets_lock:
+            all_p = self._load_presets_map_locked()
+            preset = all_p.get(safe_name) or all_p.get(f"__stem__:{stem}") or {}
+        return {"ok": True, "name": safe_name, "preset": dict(preset)}
+
+    def save_studio_preset(self, name: str, preset: dict) -> dict:
+        safe_name = Path(str(name)).name
+        if not safe_name or not isinstance(preset, dict):
+            return {"ok": False, "error": "Nome ou preset invalido"}
+        allowed_keys = {
+            "stab_engine", "stab_passes", "qual_passes", "gpu_hdr", "watermark",
+            "iso_gain", "contrast", "gamma", "saturation", "temp", "sharpness",
+            "denoise", "audio_mode", "audio_denoise", "audio_gain",
+            "trim_start", "trim_end", "use_original",
+        }
+        clean = {k: preset[k] for k in allowed_keys if k in preset}
+        clean["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        stem = self._resolve_base_stem(safe_name)
+        with self.presets_lock:
+            all_p = self._load_presets_map_locked()
+            all_p[safe_name] = clean
+            all_p[f"__stem__:{stem}"] = clean
+            CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
+            STUDIO_PRESETS_PATH.write_text(json.dumps(all_p, ensure_ascii=False, indent=2), encoding="utf-8")
+        return {"ok": True, "name": safe_name, "preset": clean}
+
+    def trim_video_file(self, params: dict) -> dict:
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if not ffmpeg_bin:
+            return {"ok": False, "error": "ffmpeg nao encontrado no Mac"}
+        safe_name = Path(str(params.get("name", ""))).name
+        src = (DOWNLOADS_DIR / safe_name).resolve()
+        if not str(src).startswith(str(DOWNLOADS_DIR.resolve())) or not src.is_file():
+            return {"ok": False, "error": "Arquivo nao encontrado em downloads/"}
+
+        total_dur, _fps = self._probe_video_meta(src)
+        try:
+            start_s = max(0.0, float(params.get("start_s", 0.0)))
+            end_s = float(params.get("end_s", total_dur if total_dur > 0 else 0.0))
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "Tempos de corte invalidos"}
+        if total_dur > 0:
+            end_s = min(total_dur, end_s)
+        dur_s = end_s - start_s
+        if dur_s < 0.25:
+            return {"ok": False, "error": "O trecho cortado deve ter pelo menos 0,25s"}
+
+        mode = str(params.get("mode", "new")).strip().lower()
+        overwrite = mode == "overwrite"
+        preset = params.get("preset")
+        if isinstance(preset, dict):
+            self.save_studio_preset(safe_name, preset)
+
+        if overwrite:
+            dst = src
+        else:
+            base_stem = self._resolve_base_stem(safe_name)
+            t0_i = int(round(start_s))
+            t1_i = int(round(end_s))
+            cand = DOWNLOADS_DIR / f"CUT_{base_stem}_{t0_i}a{t1_i}s.mp4"
+            idx_dup = 2
+            while cand.exists():
+                cand = DOWNLOADS_DIR / f"CUT_{base_stem}_{t0_i}a{t1_i}s_{idx_dup}.mp4"
+                idx_dup += 1
+            dst = cand
+
+        tmp_dst = dst.with_name(f".tmp_trim_{uuid.uuid4().hex[:8]}_{dst.name}")
+        has_audio = self._has_audio_stream(src)
+        t0 = time.time()
+        try:
+            cmd = [
+                ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
+                "-hwaccel", "videotoolbox",
+                "-ss", f"{start_s:.3f}", "-t", f"{dur_s:.3f}", "-i", str(src),
+                "-c:v", "h264_videotoolbox", "-b:v", "18M", "-pix_fmt", "yuv420p",
+            ]
+            if has_audio:
+                cmd.extend(["-c:a", "aac", "-b:a", "256k", "-ar", "48000"])
+            else:
+                cmd.append("-an")
+            cmd.extend(["-movflags", "+faststart", str(tmp_dst)])
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            if res.returncode != 0 or not tmp_dst.is_file() or tmp_dst.stat().st_size == 0:
+                raise RuntimeError(res.stderr.strip() or f"ffmpeg trim exit {res.returncode}")
+
+            tmp_dst.replace(dst)
+            for th in THUMB_DIR.glob(f"*{dst.stem}*"):
+                th.unlink(missing_ok=True)
+
+            # Preserva alteracoes memorizadas para o video cortado (zerando apenas os marcadores de corte)
+            inherited = dict(preset) if isinstance(preset, dict) else self.get_studio_preset(safe_name).get("preset", {})
+            if inherited:
+                inherited["trim_start"] = 0.0
+                inherited["trim_end"] = 0.0
+                self.save_studio_preset(dst.name, inherited)
+
+            skb = max(1, dst.stat().st_size // 1024)
+            dt = round(time.time() - t0, 1)
+            self.add_event(
+                f"Corte {'substituido' if overwrite else 'salvo'} ({start_s:.1f}s -> {end_s:.1f}s em {dt}s): {dst.name}"
+            )
+            return {
+                "ok": True,
+                "mode": "overwrite" if overwrite else "new",
+                "name": dst.name,
+                "duration_s": round(dur_s, 2),
+                "size_kb": skb,
+                "size_display": f"{skb / 1024:.1f} MB" if skb >= 1024 else f"{skb} KB",
+                "local_url": f"/downloads/{urllib.parse.quote(dst.name)}?v={int(time.time())}",
+                "thumb_url": f"/api/local-thumb/{urllib.parse.quote(dst.name)}?v={int(time.time())}",
+                "elapsed_s": dt,
+            }
+        except Exception as exc:
+            self.add_event(f"Erro ao cortar video {safe_name}: {exc}")
+            return {"ok": False, "error": str(exc)}
+        finally:
+            if tmp_dst.exists():
+                tmp_dst.unlink(missing_ok=True)
 
     def capture_video_snapshot(self, params: dict) -> dict:
         ffmpeg_bin = shutil.which("ffmpeg")
@@ -1678,8 +1814,8 @@ class CameraController:
                         "0",
                         "0",
                         str(smooth_iters),
-                        "56",
-                        "72",
+                        "40",
+                        "80",
                         "1" if hdr_boost else "0",
                         "4.5",
                         "--filters",
@@ -1698,8 +1834,8 @@ class CameraController:
                             "0",
                             "0",
                             str(smooth_iters),
-                            "56",
-                            "72",
+                            "40",
+                            "80",
                             "0",
                             "4.5",
                         ]
@@ -2077,6 +2213,12 @@ class CameraHTTPHandler(BaseHTTPRequestHandler):
             self._send_json(self.controller.get_video_versions(name))
             return
 
+        if path == "/api/files/preset":
+            qs = urllib.parse.parse_qs(parsed.query)
+            name = qs.get("name", [""])[0]
+            self._send_json(self.controller.get_studio_preset(name))
+            return
+
         if path.startswith("/api/enhance/status/"):
             job_id = path[len("/api/enhance/status/") :].strip("/")
             res = self.controller.get_enhance_job(job_id)
@@ -2215,6 +2357,18 @@ class CameraHTTPHandler(BaseHTTPRequestHandler):
         if path == "/api/files/preview-clip":
             body = self._read_json_body()
             res = self.controller.render_preview_clip(body)
+            self._send_json(res, 200 if res.get("ok") else 400)
+            return
+
+        if path == "/api/files/preset":
+            body = self._read_json_body()
+            res = self.controller.save_studio_preset(body.get("name", ""), body.get("preset", body))
+            self._send_json(res, 200 if res.get("ok") else 400)
+            return
+
+        if path == "/api/files/trim":
+            body = self._read_json_body()
+            res = self.controller.trim_video_file(body)
             self._send_json(res, 200 if res.get("ok") else 400)
             return
 

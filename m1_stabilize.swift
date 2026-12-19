@@ -244,9 +244,9 @@ var compRoll: [Double] = []
 var smoothZoom: [Double] = []
 
 if doStab {
-    // Em v2 eleva o ROI acima do guidao/retrovisores (y=0 embaixo no CoreImage) para travar no horizonte em quebra-molas
+    // ROI equilibrado: exclui tanque/guidao abaixo de 26% e excesso de ceu vazio acima de 88%
     let roiRect = useHomography
-        ? CGRect(x: Double(w) * 0.14, y: Double(h) * 0.36, width: Double(w) * 0.72, height: Double(h) * 0.56)
+        ? CGRect(x: Double(w) * 0.16, y: Double(h) * 0.26, width: Double(w) * 0.68, height: Double(h) * 0.62)
         : CGRect(x: Double(w) * 0.16, y: Double(h) * 0.28, width: Double(w) * 0.68, height: Double(h) * 0.62)
 
     let reader1 = try AVAssetReader(asset: asset)
@@ -268,6 +268,7 @@ if doStab {
     var deltasX: [Double] = []
     var deltasY: [Double] = []
     var deltasRoll: [Double] = []
+    var isOutlier: [Bool] = []
     let regScale: Double = 0.25
     let scaleTf = CGAffineTransform(scaleX: regScale, y: regScale)
     let originShiftTf = CGAffineTransform(translationX: -roiRect.minX, y: -roiRect.minY)
@@ -275,6 +276,7 @@ if doStab {
     let rcx = Float((Double(w) * 0.5 - roiRect.minX) * regScale)
     let rcy = Float((Double(h) * 0.5 - roiRect.minY) * regScale)
     let maxRollRad = effMaxRollDeg * Double.pi / 180.0
+    let maxPerFrameRollRad = 1.8 * Double.pi / 180.0
     let seqHandler = VNSequenceRequestHandler()
 
     if useHomography {
@@ -308,6 +310,7 @@ if doStab {
             var dx = 0.0
             var dy = 0.0
             var dRoll = 0.0
+            var outlier = false
             if let pCG = prevCG {
                 autoreleasepool {
                     let req = VNHomographicImageRegistrationRequest(targetedCGImage: curCG, orientation: .up)
@@ -319,16 +322,28 @@ if doStab {
                             let tx = Double(pOut.x / pOut.z - rcx) / regScale
                             let ty = Double(pOut.y / pOut.z - rcy) / regScale
                             let rRad = atan2(Double(mInv.columns.0.y), Double(mInv.columns.0.x))
-                            if tx.isFinite && abs(tx) <= maxShiftX * 1.5 { dx = tx }
-                            if ty.isFinite && abs(ty) <= maxShiftY * 1.5 { dy = ty }
-                            if rRad.isFinite && abs(rRad) <= maxRollRad * 1.5 { dRoll = rRad }
+                            if tx.isFinite && ty.isFinite && rRad.isFinite
+                                && abs(rRad) <= maxPerFrameRollRad
+                                && abs(tx) <= maxShiftX * 1.25
+                                && abs(ty) <= maxShiftY * 1.25 {
+                                dx = tx
+                                dy = ty
+                                dRoll = rRad
+                            } else {
+                                outlier = true
+                            }
+                        } else {
+                            outlier = true
                         }
+                    } else {
+                        outlier = true
                     }
                 }
             }
             deltasX.append(dx)
             deltasY.append(dy)
             deltasRoll.append(dRoll)
+            isOutlier.append(outlier)
             prevCG = curCG
             fIdx += 1
             if fIdx % 12 == 0 {
@@ -356,6 +371,7 @@ if doStab {
             deltasX.append(dx)
             deltasY.append(dy)
             deltasRoll.append(0.0)
+            isOutlier.append(false)
             prevCrop = curCrop
         }
     }
@@ -366,10 +382,44 @@ if doStab {
         exit(1)
     }
 
+    // Limpa outliers isolados (ex.: fios/sombras causando salto espurio num unico frame) antes de integrar
+    if useHomography && nFrames >= 5 {
+        for i in 1..<(nFrames - 1) where isOutlier[i] {
+            if !isOutlier[i - 1] && !isOutlier[i + 1] {
+                deltasX[i] = 0.5 * (deltasX[i - 1] + deltasX[i + 1])
+                deltasY[i] = 0.5 * (deltasY[i - 1] + deltasY[i + 1])
+                deltasRoll[i] = 0.5 * (deltasRoll[i - 1] + deltasRoll[i + 1])
+            }
+        }
+        func median5(_ a: [Double], _ idx: Int) -> Double {
+            let s = [a[idx - 2], a[idx - 1], a[idx], a[idx + 1], a[idx + 2]].sorted()
+            return s[2]
+        }
+        let origDX = deltasX, origDY = deltasY, origDR = deltasRoll
+        let spikeRollRad = 0.85 * Double.pi / 180.0
+        for i in 2..<(nFrames - 2) {
+            let mX = median5(origDX, i)
+            let mY = median5(origDY, i)
+            let mR = median5(origDR, i)
+            if abs(origDX[i] - mX) > 14.0 && abs(origDX[i - 1] - mX) < 8.0 && abs(origDX[i + 1] - mX) < 8.0 {
+                deltasX[i] = mX
+            }
+            if abs(origDY[i] - mY) > 14.0 && abs(origDY[i - 1] - mY) < 8.0 && abs(origDY[i + 1] - mY) < 8.0 {
+                deltasY[i] = mY
+            }
+            if abs(origDR[i] - mR) > spikeRollRad {
+                deltasRoll[i] = mR
+            }
+            // Zona morta sutil reduz deriva aleatoria em ambientes estaveis
+            if abs(deltasX[i]) < 0.35 { deltasX[i] *= 0.35 }
+            if abs(deltasY[i]) < 0.35 { deltasY[i] *= 0.35 }
+        }
+    }
+
     var rawX = [Double](repeating: 0.0, count: nFrames)
     var rawY = [Double](repeating: 0.0, count: nFrames)
     var rawRoll = [Double](repeating: 0.0, count: nFrames)
-    let leak = useHomography ? 0.968 : 0.94
+    let leak = useHomography ? 0.962 : 0.94
     let leakRoll = useHomography ? 0.935 : 0.90
     for i in 1..<nFrames {
         rawX[i] = rawX[i - 1] * leak + deltasX[i]
@@ -408,9 +458,9 @@ if doStab {
     var smoothY = rawY
     var smoothRoll = rawRoll
     if useHomography {
-        // Janela bidirecional larga (~0.8s a 2.4s olhando frames antigos + proximos) para atravessar quebra-molas liso
-        let sigmaXY = max(3.0, Double(smoothPasses) * 0.45)
-        let sigmaR = max(2.5, Double(smoothPasses) * 0.35)
+        // Janela bidirecional calibrada (~1.0s a 2.0s): absorve quebra-molas sem gerar deriva lateral em reta
+        let sigmaXY = max(3.5, Double(smoothPasses) * 0.50)
+        let sigmaR = max(2.5, Double(smoothPasses) * 0.38)
         smoothX = gaussianSmooth1D(rawX, sigma: sigmaXY)
         smoothY = gaussianSmooth1D(rawY, sigma: sigmaXY)
         smoothRoll = gaussianSmooth1D(rawRoll, sigma: sigmaR)
@@ -476,7 +526,7 @@ if doStab {
                     zNeed = max(zNeed, (-ry0) / max(1.0, hh + cyOff))
                 }
             }
-            reqZoom[i] = min(1.12, max(1.0, zNeed))
+            reqZoom[i] = min(1.15, max(1.0, zNeed))
         }
 
         var peakZoom = reqZoom
@@ -556,31 +606,31 @@ let cy = Double(h) * 0.5
 
 /// Recupera detalhes em altas luzes e suaviza estouro do ceu sem escurecer ou manchar com cor dos predios.
 func recoverClippedHighlights(_ img: CIImage) -> CIImage {
-    // 1. Recuperacao optica limpa de altas luzes antes do contraste (mantem fachadas detalhadas)
+    // 1. Recuperacao optica limpa de altas luzes antes do contraste (mantem fachadas e ceu 00:49-01:10 detalhados)
     var outImg = img
     if let hs = CIFilter(name: "CIHighlightShadowAdjust") {
         hs.setValue(outImg, forKey: kCIInputImageKey)
-        hs.setValue(0.62, forKey: "inputHighlightAmount")
+        hs.setValue(0.54, forKey: "inputHighlightAmount")
         hs.setValue(0.0, forKey: "inputShadowAmount")
         hs.setValue(14.0, forKey: "inputRadius")
         if let o = hs.outputImage { outImg = o }
     }
 
-    // 2. Mascara estrita para areas realmente estouradas (L > 0.90) na metade superior (ceu)
+    // 2. Mascara para areas claras lavadas/estouradas (L > 0.84) na metade superior (ceu)
     var clipMask = img
     if let lumaMat = CIFilter(name: "CIColorMatrix") {
         lumaMat.setValue(img, forKey: kCIInputImageKey)
-        lumaMat.setValue(CIVector(x: 0.2126 * 6.5, y: 0.7152 * 6.5, z: 0.0722 * 6.5, w: 0), forKey: "inputRVector")
-        lumaMat.setValue(CIVector(x: 0.2126 * 6.5, y: 0.7152 * 6.5, z: 0.0722 * 6.5, w: 0), forKey: "inputGVector")
-        lumaMat.setValue(CIVector(x: 0.2126 * 6.5, y: 0.7152 * 6.5, z: 0.0722 * 6.5, w: 0), forKey: "inputBVector")
+        lumaMat.setValue(CIVector(x: 0.2126 * 5.5, y: 0.7152 * 5.5, z: 0.0722 * 5.5, w: 0), forKey: "inputRVector")
+        lumaMat.setValue(CIVector(x: 0.2126 * 5.5, y: 0.7152 * 5.5, z: 0.0722 * 5.5, w: 0), forKey: "inputGVector")
+        lumaMat.setValue(CIVector(x: 0.2126 * 5.5, y: 0.7152 * 5.5, z: 0.0722 * 5.5, w: 0), forKey: "inputBVector")
         lumaMat.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
-        lumaMat.setValue(CIVector(x: -5.85, y: -5.85, z: -5.85, w: 0), forKey: "inputBiasVector")
+        lumaMat.setValue(CIVector(x: -4.62, y: -4.62, z: -4.62, w: 0), forKey: "inputBiasVector")
         if let o = lumaMat.outputImage { clipMask = o }
     }
     if let clamp = CIFilter(name: "CIColorClamp") {
         clamp.setValue(clipMask, forKey: kCIInputImageKey)
         clamp.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputMinComponents")
-        clamp.setValue(CIVector(x: 0.48, y: 0.48, z: 0.48, w: 1), forKey: "inputMaxComponents")
+        clamp.setValue(CIVector(x: 0.55, y: 0.55, z: 0.55, w: 1), forKey: "inputMaxComponents")
         if let o = clamp.outputImage { clipMask = o }
     }
     if let grad = CIFilter(name: "CILinearGradient") {
