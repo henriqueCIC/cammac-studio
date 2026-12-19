@@ -193,8 +193,8 @@ let outPath = args[2]
 let startSec = args.count > 3 ? (Double(args[3]) ?? 0.0) : 0.0
 let durationSec = args.count > 4 ? (Double(args[4]) ?? 0.0) : 0.0
 let smoothPasses = max(1, min(40, args.count > 5 ? (Int(args[5]) ?? 20) : 20))
-let maxShiftX = max(0.0, min(64.0, args.count > 6 ? (Double(args[6]) ?? 32.0) : 32.0))
-let maxShiftY = max(0.0, min(64.0, args.count > 7 ? (Double(args[7]) ?? 32.0) : 32.0))
+let maxShiftX = max(0.0, min(96.0, args.count > 6 ? (Double(args[6]) ?? 32.0) : 32.0))
+let maxShiftY = max(0.0, min(96.0, args.count > 7 ? (Double(args[7]) ?? 32.0) : 32.0))
 let hdrBoostArg = (args.count > 8 ? (Int(args[8]) ?? 1) : 1) != 0
 let overscan = max(1.0, min(1.08, args.count > 9 ? (Double(args[9]) ?? 1.0) : 1.0))
 let maxRollDeg = max(0.5, min(12.0, args.count > 8 ? (Double(args[8]) ?? 4.5) : 4.5))
@@ -244,12 +244,10 @@ var compRoll: [Double] = []
 var smoothZoom: [Double] = []
 
 if doStab {
-    let roiRect = CGRect(
-        x: Double(w) * 0.16,
-        y: Double(h) * 0.28,
-        width: Double(w) * 0.68,
-        height: Double(h) * 0.62
-    )
+    // Em v2 eleva o ROI acima do guidao/retrovisores (y=0 embaixo no CoreImage) para travar no horizonte em quebra-molas
+    let roiRect = useHomography
+        ? CGRect(x: Double(w) * 0.14, y: Double(h) * 0.36, width: Double(w) * 0.72, height: Double(h) * 0.56)
+        : CGRect(x: Double(w) * 0.16, y: Double(h) * 0.28, width: Double(w) * 0.68, height: Double(h) * 0.62)
 
     let reader1 = try AVAssetReader(asset: asset)
     reader1.timeRange = CMTimeRange(
@@ -371,29 +369,65 @@ if doStab {
     var rawX = [Double](repeating: 0.0, count: nFrames)
     var rawY = [Double](repeating: 0.0, count: nFrames)
     var rawRoll = [Double](repeating: 0.0, count: nFrames)
-    let leak = 0.94
-    let leakRoll = 0.90
+    let leak = useHomography ? 0.968 : 0.94
+    let leakRoll = useHomography ? 0.935 : 0.90
     for i in 1..<nFrames {
         rawX[i] = rawX[i - 1] * leak + deltasX[i]
         rawY[i] = rawY[i - 1] * leak + deltasY[i]
         rawRoll[i] = rawRoll[i - 1] * leakRoll + deltasRoll[i]
     }
 
+    func gaussianSmooth1D(_ src: [Double], sigma: Double) -> [Double] {
+        let n = src.count
+        if n <= 2 || sigma < 0.6 { return src }
+        let radius = max(2, min(n - 1, Int(ceil(sigma * 2.2))))
+        var weights = [Double](repeating: 0.0, count: radius * 2 + 1)
+        var wSum = 0.0
+        for k in -radius...radius {
+            let wt = exp(-0.5 * Double(k * k) / (sigma * sigma))
+            weights[k + radius] = wt
+            wSum += wt
+        }
+        for i in 0..<weights.count { weights[i] /= wSum }
+        var dst = [Double](repeating: 0.0, count: n)
+        for i in 0..<n {
+            var acc = 0.0
+            for k in -radius...radius {
+                var j = i + k
+                if j < 0 { j = -j }
+                if j >= n { j = 2 * n - 2 - j }
+                j = max(0, min(n - 1, j))
+                acc += src[j] * weights[k + radius]
+            }
+            dst[i] = acc
+        }
+        return dst
+    }
+
     var smoothX = rawX
     var smoothY = rawY
     var smoothRoll = rawRoll
-    for _ in 0..<smoothPasses {
-        var tmpX = smoothX
-        var tmpY = smoothY
-        var tmpR = smoothRoll
-        for i in 1..<(nFrames - 1) {
-            tmpX[i] = 0.25 * smoothX[i - 1] + 0.50 * smoothX[i] + 0.25 * smoothX[i + 1]
-            tmpY[i] = 0.25 * smoothY[i - 1] + 0.50 * smoothY[i] + 0.25 * smoothY[i + 1]
-            tmpR[i] = 0.25 * smoothRoll[i - 1] + 0.50 * smoothRoll[i] + 0.25 * smoothRoll[i + 1]
+    if useHomography {
+        // Janela bidirecional larga (~0.8s a 2.4s olhando frames antigos + proximos) para atravessar quebra-molas liso
+        let sigmaXY = max(3.0, Double(smoothPasses) * 0.45)
+        let sigmaR = max(2.5, Double(smoothPasses) * 0.35)
+        smoothX = gaussianSmooth1D(rawX, sigma: sigmaXY)
+        smoothY = gaussianSmooth1D(rawY, sigma: sigmaXY)
+        smoothRoll = gaussianSmooth1D(rawRoll, sigma: sigmaR)
+    } else {
+        for _ in 0..<smoothPasses {
+            var tmpX = smoothX
+            var tmpY = smoothY
+            var tmpR = smoothRoll
+            for i in 1..<(nFrames - 1) {
+                tmpX[i] = 0.25 * smoothX[i - 1] + 0.50 * smoothX[i] + 0.25 * smoothX[i + 1]
+                tmpY[i] = 0.25 * smoothY[i - 1] + 0.50 * smoothY[i] + 0.25 * smoothY[i + 1]
+                tmpR[i] = 0.25 * smoothRoll[i - 1] + 0.50 * smoothRoll[i] + 0.25 * smoothRoll[i + 1]
+            }
+            smoothX = tmpX
+            smoothY = tmpY
+            smoothRoll = tmpR
         }
-        smoothX = tmpX
-        smoothY = tmpY
-        smoothRoll = tmpR
     }
 
     compX = [Double](repeating: 0.0, count: nFrames)
@@ -442,7 +476,7 @@ if doStab {
                     zNeed = max(zNeed, (-ry0) / max(1.0, hh + cyOff))
                 }
             }
-            reqZoom[i] = min(1.14, max(1.0, zNeed))
+            reqZoom[i] = min(1.12, max(1.0, zNeed))
         }
 
         var peakZoom = reqZoom
@@ -520,18 +554,99 @@ let fullRect = CGRect(x: 0, y: 0, width: w, height: h)
 let cx = Double(w) * 0.5
 let cy = Double(h) * 0.5
 
+/// Recupera detalhes em altas luzes e suaviza estouro do ceu sem escurecer ou manchar com cor dos predios.
+func recoverClippedHighlights(_ img: CIImage) -> CIImage {
+    // 1. Recuperacao optica limpa de altas luzes antes do contraste (mantem fachadas detalhadas)
+    var outImg = img
+    if let hs = CIFilter(name: "CIHighlightShadowAdjust") {
+        hs.setValue(outImg, forKey: kCIInputImageKey)
+        hs.setValue(0.62, forKey: "inputHighlightAmount")
+        hs.setValue(0.0, forKey: "inputShadowAmount")
+        hs.setValue(14.0, forKey: "inputRadius")
+        if let o = hs.outputImage { outImg = o }
+    }
+
+    // 2. Mascara estrita para areas realmente estouradas (L > 0.90) na metade superior (ceu)
+    var clipMask = img
+    if let lumaMat = CIFilter(name: "CIColorMatrix") {
+        lumaMat.setValue(img, forKey: kCIInputImageKey)
+        lumaMat.setValue(CIVector(x: 0.2126 * 6.5, y: 0.7152 * 6.5, z: 0.0722 * 6.5, w: 0), forKey: "inputRVector")
+        lumaMat.setValue(CIVector(x: 0.2126 * 6.5, y: 0.7152 * 6.5, z: 0.0722 * 6.5, w: 0), forKey: "inputGVector")
+        lumaMat.setValue(CIVector(x: 0.2126 * 6.5, y: 0.7152 * 6.5, z: 0.0722 * 6.5, w: 0), forKey: "inputBVector")
+        lumaMat.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+        lumaMat.setValue(CIVector(x: -5.85, y: -5.85, z: -5.85, w: 0), forKey: "inputBiasVector")
+        if let o = lumaMat.outputImage { clipMask = o }
+    }
+    if let clamp = CIFilter(name: "CIColorClamp") {
+        clamp.setValue(clipMask, forKey: kCIInputImageKey)
+        clamp.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputMinComponents")
+        clamp.setValue(CIVector(x: 0.48, y: 0.48, z: 0.48, w: 1), forKey: "inputMaxComponents")
+        if let o = clamp.outputImage { clipMask = o }
+    }
+    if let grad = CIFilter(name: "CILinearGradient") {
+        grad.setValue(CIVector(x: 0, y: Double(h) * 0.42), forKey: "inputPoint0")
+        grad.setValue(CIColor(red: 0, green: 0, blue: 0, alpha: 1), forKey: "inputColor0")
+        grad.setValue(CIVector(x: 0, y: Double(h) * 0.68), forKey: "inputPoint1")
+        grad.setValue(CIColor(red: 1, green: 1, blue: 1, alpha: 1), forKey: "inputColor1")
+        if let gImg = grad.outputImage?.cropped(to: fullRect),
+           let mult = CIFilter(name: "CIMultiplyCompositing") {
+            mult.setValue(clipMask, forKey: kCIInputImageKey)
+            mult.setValue(gImg, forKey: kCIInputBackgroundImageKey)
+            if let o = mult.outputImage { clipMask = o.cropped(to: fullRect) }
+        }
+    }
+
+    // 3. Difusao cromatica apenas dos pixels claros/azulados do entorno (evita puxar cor escura de predios)
+    let smallScale = 0.125
+    let invScale = 8.0
+    var skyRef = img.transformed(by: CGAffineTransform(scaleX: smallScale, y: smallScale))
+    // Em skyRef, reforca levemente tons claros/azuis para servir de referencia de ceu limpo
+    if let skyMat = CIFilter(name: "CIColorMatrix") {
+        skyMat.setValue(skyRef, forKey: kCIInputImageKey)
+        skyMat.setValue(CIVector(x: 0.55, y: 0, z: 0, w: 0), forKey: "inputRVector")
+        skyMat.setValue(CIVector(x: 0, y: 0.68, z: 0, w: 0), forKey: "inputGVector")
+        skyMat.setValue(CIVector(x: 0, y: 0, z: 0.85, w: 0), forKey: "inputBVector")
+        skyMat.setValue(CIVector(x: 0.25, y: 0.22, z: 0.14, w: 0), forKey: "inputBiasVector")
+        if let o = skyMat.outputImage { skyRef = o }
+    }
+    if let blur = CIFilter(name: "CIGaussianBlur") {
+        blur.setValue(skyRef.clampedToExtent(), forKey: kCIInputImageKey)
+        blur.setValue(11.0, forKey: kCIInputRadiusKey)
+        if let o = blur.outputImage { skyRef = o }
+    }
+    skyRef = skyRef.transformed(by: CGAffineTransform(scaleX: invScale, y: invScale)).cropped(to: fullRect)
+
+    // Transfere apenas a cor suave mantendo brilho claro natural de nuvem/ceu
+    var chromaTinted = outImg
+    if let cBlend = CIFilter(name: "CIColorBlendMode") {
+        cBlend.setValue(skyRef, forKey: kCIInputImageKey)
+        cBlend.setValue(outImg, forKey: kCIInputBackgroundImageKey)
+        if let o = cBlend.outputImage { chromaTinted = o.cropped(to: fullRect) }
+    }
+    // Suaviza o branco estourado para ~0.92 sem virar cinza escuro
+    if let dim = CIFilter(name: "CIColorControls") {
+        dim.setValue(chromaTinted, forKey: kCIInputImageKey)
+        dim.setValue(-0.04, forKey: kCIInputBrightnessKey)
+        dim.setValue(1.0, forKey: kCIInputContrastKey)
+        dim.setValue(1.15, forKey: kCIInputSaturationKey)
+        if let o = dim.outputImage { chromaTinted = o }
+    }
+
+    if let blend = CIFilter(name: "CIBlendWithMask") {
+        blend.setValue(chromaTinted, forKey: kCIInputImageKey)
+        blend.setValue(outImg, forKey: kCIInputBackgroundImageKey)
+        blend.setValue(clipMask, forKey: kCIInputMaskImageKey)
+        if let o = blend.outputImage { outImg = o.cropped(to: fullRect) }
+    }
+    return outImg.cropped(to: fullRect)
+}
+
 /// Aplica na Metal GPU todos os ajustes do Studio em 16-bit float numa unica passada.
 func applyStudioGPUFilters(_ inputImg: CIImage, cfg: StudioFilterConfig?) -> CIImage {
     var img = inputImg
     guard let cfg = cfg else {
         if hdrBoost {
-            if let hs = CIFilter(name: "CIHighlightShadowAdjust") {
-                hs.setValue(img, forKey: kCIInputImageKey)
-                hs.setValue(0.88, forKey: "inputHighlightAmount")
-                hs.setValue(0.0, forKey: "inputShadowAmount")
-                hs.setValue(3.0, forKey: "inputRadius")
-                if let o = hs.outputImage { img = o }
-            }
+            img = recoverClippedHighlights(img)
             if let vib = CIFilter(name: "CIVibrance") {
                 vib.setValue(img, forKey: kCIInputImageKey)
                 vib.setValue(0.06, forKey: "inputAmount")
@@ -551,12 +666,11 @@ func applyStudioGPUFilters(_ inputImg: CIImage, cfg: StudioFilterConfig?) -> CII
     let tempVal = max(-0.25, min(0.25, cfg.temp ?? 0.0))
     let wmMode = (cfg.watermark ?? "off").lowercased()
 
-    // Watermark delogo/crop antes ou pos-warp
+    // Watermark delogo/crop
     if wmMode == "delogo" {
         let bx = max(1.0, Double(w) * 0.006)
         let bw = max(10.0, Double(w) * 0.185)
         let bh = max(10.0, Double(h) * 0.056)
-        // CoreImage Y=0 fica na base da imagem: y = H - H*0.930 - bh = H*0.014
         let by = max(1.0, Double(h) * 0.014)
         let box = CGRect(x: bx, y: by, width: bw, height: bh)
         if let blur = CIFilter(name: "CIGaussianBlur") {
@@ -574,6 +688,11 @@ func applyStudioGPUFilters(_ inputImg: CIImage, cfg: StudioFilterConfig?) -> CII
         img = img.cropped(to: srcCrop)
             .transformed(by: CGAffineTransform(translationX: 0, y: -cutH).scaledBy(x: sx, y: sy))
             .cropped(to: fullRect)
+    }
+
+    // Recupera ceu e altas luzes ANTES do contraste/saturacao
+    if cfg.gpu_hdr ?? true {
+        img = recoverClippedHighlights(img)
     }
 
     // Limpeza espacial + nitidez em GPU
@@ -619,27 +738,19 @@ func applyStudioGPUFilters(_ inputImg: CIImage, cfg: StudioFilterConfig?) -> CII
         if let tt = CIFilter(name: "CITemperatureAndTint") {
             tt.setValue(img, forKey: kCIInputImageKey)
             tt.setValue(CIVector(x: 6500.0, y: 0.0), forKey: "inputNeutral")
-            // tempVal > 0 aquece (target neutral mais frio compensado -> menos K)
             tt.setValue(CIVector(x: 6500.0 - tempVal * 2600.0, y: 0.0), forKey: "inputTargetNeutral")
             if let o = tt.outputImage { img = o }
         }
     }
 
     if cfg.gpu_hdr ?? true {
-        if let hs = CIFilter(name: "CIHighlightShadowAdjust") {
-            hs.setValue(img, forKey: kCIInputImageKey)
-            hs.setValue(0.88, forKey: "inputHighlightAmount")
-            hs.setValue(0.0, forKey: "inputShadowAmount")
-            hs.setValue(3.0, forKey: "inputRadius")
-            if let o = hs.outputImage { img = o }
-        }
         if let tc = CIFilter(name: "CIToneCurve") {
             tc.setValue(img, forKey: kCIInputImageKey)
             tc.setValue(CIVector(x: 0.0, y: 0.0), forKey: "inputPoint0")
             tc.setValue(CIVector(x: 0.25, y: 0.25), forKey: "inputPoint1")
             tc.setValue(CIVector(x: 0.50, y: 0.50), forKey: "inputPoint2")
-            tc.setValue(CIVector(x: 0.85, y: 0.83), forKey: "inputPoint3")
-            tc.setValue(CIVector(x: 1.0, y: 0.97), forKey: "inputPoint4")
+            tc.setValue(CIVector(x: 0.78, y: 0.75), forKey: "inputPoint3")
+            tc.setValue(CIVector(x: 1.0, y: 0.92), forKey: "inputPoint4")
             if let o = tc.outputImage { img = o }
         }
         if let vib = CIFilter(name: "CIVibrance") {
@@ -713,31 +824,75 @@ decRenderThread.async {
     renderQueue.close()
 }
 
+func frameTransform(_ i: Int) -> CGAffineTransform {
+    guard doStab, i >= 0, i < compX.count else { return .identity }
+    let sx = compX[i]
+    let sy = compY[i]
+    if renderV2Gpu && i < compRoll.count && i < smoothZoom.count {
+        let z = smoothZoom[i]
+        let roll = compRoll[i]
+        return CGAffineTransform(translationX: cx + sx, y: cy + sy)
+            .rotated(by: roll)
+            .scaledBy(x: z, y: z)
+            .translatedBy(x: -cx, y: -cy)
+    }
+    if overscan > 1.001 {
+        return CGAffineTransform(translationX: cx, y: cy)
+            .scaledBy(x: overscan, y: overscan)
+            .translatedBy(x: -cx + sx, y: -cy + sy)
+    }
+    return CGAffineTransform(translationX: sx, y: sy)
+}
+
+func needsTemporalBorderFill(_ tf: CGAffineTransform) -> Bool {
+    let inv = tf.inverted()
+    let corners = [
+        CGPoint(x: 0.0, y: 0.0),
+        CGPoint(x: Double(w), y: 0.0),
+        CGPoint(x: 0.0, y: Double(h)),
+        CGPoint(x: Double(w), y: Double(h))
+    ]
+    for pt in corners {
+        let srcPt = pt.applying(inv)
+        if srcPt.x < -0.5 || srcPt.x > Double(w) + 0.5 || srcPt.y < -0.5 || srcPt.y > Double(h) + 0.5 {
+            return true
+        }
+    }
+    return false
+}
+
 var idx = 0
-while let pb = renderQueue.pop() {
+var prevPB: CVPixelBuffer? = nil
+var curPB: CVPixelBuffer? = renderQueue.pop()
+while let activePB = curPB {
+    let nextPB: CVPixelBuffer? = renderQueue.pop()
     if doStab && idx >= compX.count { break }
     autoreleasepool {
-        var img = CIImage(cvPixelBuffer: pb, options: [.colorSpace: NSNull()])
+        let curRaw = CIImage(cvPixelBuffer: activePB, options: [.colorSpace: NSNull()])
+        var img = curRaw
 
         if doStab {
-            let sx = compX[idx]
-            let sy = compY[idx]
-            var tf = CGAffineTransform.identity
-            if renderV2Gpu && idx < compRoll.count && idx < smoothZoom.count {
-                let z = smoothZoom[idx]
-                let roll = compRoll[idx]
-                tf = CGAffineTransform(translationX: cx + sx, y: cy + sy)
-                    .rotated(by: roll)
-                    .scaledBy(x: z, y: z)
-                    .translatedBy(x: -cx, y: -cy)
-            } else if overscan > 1.001 {
-                tf = tf.translatedBy(x: cx, y: cy)
-                    .scaledBy(x: overscan, y: overscan)
-                    .translatedBy(x: -cx + sx, y: -cy + sy)
+            let tf = frameTransform(idx)
+            if renderV2Gpu && needsTemporalBorderFill(tf) {
+                // Em tranco forte de quebra-molas que supere 1.12x zoom, preenche fresta na borda com frames vizinhos alinhados
+                var comp = curRaw.clampedToExtent().transformed(by: tf).cropped(to: fullRect)
+                if let pPB = prevPB, idx > 0 {
+                    let pImg = CIImage(cvPixelBuffer: pPB, options: [.colorSpace: NSNull()])
+                        .transformed(by: frameTransform(idx - 1))
+                        .cropped(to: fullRect)
+                    comp = pImg.composited(over: comp)
+                }
+                if let nPB = nextPB, (idx + 1) < compX.count {
+                    let nImg = CIImage(cvPixelBuffer: nPB, options: [.colorSpace: NSNull()])
+                        .transformed(by: frameTransform(idx + 1))
+                        .cropped(to: fullRect)
+                    comp = nImg.composited(over: comp)
+                }
+                let fg = curRaw.transformed(by: tf).cropped(to: fullRect)
+                img = fg.composited(over: comp).cropped(to: fullRect)
             } else {
-                tf = tf.translatedBy(x: sx, y: sy)
+                img = curRaw.clampedToExtent().transformed(by: tf).cropped(to: fullRect)
             }
-            img = img.clampedToExtent().transformed(by: tf).cropped(to: fullRect)
         }
 
         img = applyStudioGPUFilters(img, cfg: filterCfg)
@@ -751,6 +906,8 @@ while let pb = renderQueue.pop() {
             adaptor.append(dstPB, withPresentationTime: pts)
         }
     }
+    prevPB = activePB
+    curPB = nextPB
     idx += 1
     if idx % 15 == 0 {
         thermalGuard.throttleIfNeeded()

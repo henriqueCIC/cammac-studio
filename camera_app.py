@@ -1067,7 +1067,7 @@ class CameraController:
                     r_v2 = subprocess.run(
                         [
                             str(M1_STABILIZE_BIN), "--v2-gpu", str(tmp_slice), str(tmp_stab),
-                            "0", "0", str(smooth_iters), "32", "32", "1" if hdr_boost else "0", "4.5",
+                            "0", "0", str(smooth_iters), "56", "72", "1" if hdr_boost else "0", "4.5",
                             "--filters", str(tmp_cfg),
                         ],
                         capture_output=True, text=True, timeout=45,
@@ -1088,7 +1088,7 @@ class CameraController:
                     r_v2 = subprocess.run(
                         [
                             str(M1_STABILIZE_BIN), "--v2-gpu", str(tmp_slice), str(tmp_stab),
-                            "0", "0", str(smooth_iters), "32", "32", "0", "4.5",
+                            "0", "0", str(smooth_iters), "56", "72", "0", "4.5",
                         ],
                         capture_output=True, text=True, timeout=45,
                     )
@@ -1678,8 +1678,8 @@ class CameraController:
                         "0",
                         "0",
                         str(smooth_iters),
-                        "32",
-                        "32",
+                        "56",
+                        "72",
                         "1" if hdr_boost else "0",
                         "4.5",
                         "--filters",
@@ -1698,8 +1698,8 @@ class CameraController:
                             "0",
                             "0",
                             str(smooth_iters),
-                            "32",
-                            "32",
+                            "56",
+                            "72",
                             "0",
                             "4.5",
                         ]
