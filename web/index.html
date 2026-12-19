@@ -1540,6 +1540,7 @@
     let compareMode = 'single'; // 'single' | 'curtain' | 'side'
     let watermarkMode = 'off';
     let audioMode = 'voz_motor'; // 'voz_motor' | 'voz_foco' | 'original' | 'mute'
+    let stabEngine = 'v2'; // 'v2' (Roll+AutoBoost) | 'v1' (X/Y classico)
     let compareAudioSource = 'after'; // 'before' | 'after'
 
     const STUDIO_PROFILES = {
@@ -1587,6 +1588,12 @@
         const noAdjust = (audioMode === 'original' || audioMode === 'mute');
         wrap.style.opacity = noAdjust ? '0.45' : '1';
       }
+    };
+
+    window.setStabEngine = (eng) => {
+      stabEngine = eng === 'v1' ? 'v1' : 'v2';
+      $('se_v2')?.classList.toggle('primary', stabEngine === 'v2');
+      $('se_v1')?.classList.toggle('primary', stabEngine === 'v1');
     };
 
     function applyCompareAudio() {
@@ -1826,6 +1833,7 @@
       if ($('sl_audio_gain')) $('sl_audio_gain').value = STUDIO_DEFAULTS.audio_gain;
       setWatermarkMode('off');
       setAudioMode('voz_motor');
+      setStabEngine('v2');
       ['sl_iso','sl_contrast','sl_gamma','sl_saturation','sl_temp','sl_sharp','sl_denoise','sl_audio_denoise','sl_audio_gain'].forEach(id => {
         $(id)?.dispatchEvent(new Event('input'));
       });
@@ -1845,6 +1853,7 @@
       compareMode = 'single';
       watermarkMode = 'off';
       audioMode = 'voz_motor';
+      stabEngine = 'v2';
       compareAudioSource = 'after';
       useOriginalSource = false;
       const meta = formatFallbackMeta(f);
@@ -1914,6 +1923,14 @@
                 <button id="wm_off" class="btn sm primary" onclick="setWatermarkMode('off')">Manter</button>
                 <button id="wm_delogo" class="btn sm" onclick="setWatermarkMode('delogo')">🧹 Suavizar (delogo)</button>
                 <button id="wm_crop" class="btn sm" onclick="setWatermarkMode('crop')">✂️ Cortar barra</button>
+              </div>
+            </div>
+
+            <div>
+              <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Motor Estabilizador (v2 Metal GPU vs v1 Clássico)</div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap">
+                <button id="se_v2" class="btn sm primary" onclick="setStabEngine('v2')" title="Homográfico X/Y + Roll + AutoBoost sem borda esticada">v2: Roll + AutoBoost</button>
+                <button id="se_v1" class="btn sm" onclick="setStabEngine('v1')" title="Estabilizador translacional X/Y original">v1: X/Y Clássico</button>
               </div>
             </div>
 
@@ -2026,6 +2043,7 @@
       bindStudioSlider('sl_audio_denoise', 'val_audio_denoise', v => `${Math.round(v)} dB`);
       bindStudioSlider('sl_audio_gain', 'val_audio_gain', v => (v >= 0 ? '+' : '') + Math.round(v) + ' dB');
       setAudioMode('voz_motor');
+      setStabEngine('v2');
 
       $('mediaModal').classList.add('open');
       refreshVersionStrip(f.name);
@@ -2067,8 +2085,9 @@
         audio_denoise: parseFloat($('sl_audio_denoise')?.value ?? 12),
         audio_gain: parseFloat($('sl_audio_gain')?.value ?? 0),
         gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
+        stab_engine: stabEngine,
       };
-      logUI('click_preview_5s', `${payload.name}@${ts.toFixed(1)}s`);
+      logUI('click_preview_5s', `${payload.name}@${ts.toFixed(1)}s eng=${stabEngine}`);
       setStudioButtonsDisabled(true);
       const pbox = $('enhanceProgressBox');
       pbox.classList.add('open');
@@ -2220,8 +2239,9 @@
         audio_denoise: parseFloat($('sl_audio_denoise')?.value ?? 12),
         audio_gain: parseFloat($('sl_audio_gain')?.value ?? 0),
         gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
+        stab_engine: stabEngine,
       };
-      logUI('click_enhance_studio', `${payload.name} stab=${payload.stab_passes} qual=${payload.qual_passes} wm=${watermarkMode}`);
+      logUI('click_enhance_studio', `${payload.name} eng=${stabEngine} stab=${payload.stab_passes} qual=${payload.qual_passes} wm=${watermarkMode}`);
 
       setStudioButtonsDisabled(true);
       const pbox = $('enhanceProgressBox');

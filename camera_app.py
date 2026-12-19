@@ -963,6 +963,7 @@ class CameraController:
             ts_s = 0.0
 
         use_hybrid = M1_STABILIZE_BIN.is_file()
+        stab_engine = "v1" if str(params.get("stab_engine", "v2")).strip().lower() == "v1" else "v2"
         hdr_boost = bool(params.get("gpu_hdr", True))
         use_deband = bool(params.get("deband", False))
         vf, stab_passes, qual_passes, _ = self._build_studio_vf(
@@ -978,6 +979,7 @@ class CameraController:
         dst = PREVIEWS_DIR / out_name
         tmp_dst = dst.with_name(f".tmp_{out_name}")
         tmp_slice = dst.with_name(f".tmp_slice_{out_name}")
+        tmp_stab = dst.with_name(f".tmp_stab_{out_name}")
         tmp_cmd = dst.with_name(f".tmp_cmd_{out_name}.txt")
 
         # Mantem apenas as 8 previas mais recentes para nao acumular disco
@@ -988,7 +990,7 @@ class CameraController:
         t0 = time.time()
         try:
             self.add_event(
-                f"Gerando previa real 5s ({'M1 GPU+CPU' if use_hybrid else 'CPU'}) em {safe_name} (t={ts_s:.1f}s, stab={stab_passes}x, qual={qual_passes}x)..."
+                f"Gerando previa real 5s ({f'M1 GPU+CPU {stab_engine}' if use_hybrid else 'CPU'}) em {safe_name} (t={ts_s:.1f}s, stab={stab_passes}x, qual={qual_passes}x)..."
             )
             vf_full = f"{vf},curves=all='0/0 0.5/0.5 0.85/0.83 1/0.97'" if (use_hybrid and hdr_boost) else vf
             if use_hybrid and stab_passes > 0:
@@ -1004,26 +1006,40 @@ class CameraController:
                 if r_sl.returncode != 0 or not tmp_slice.is_file():
                     raise RuntimeError(r_sl.stderr.strip() or f"slice exit {r_sl.returncode}")
 
-                r_tr = subprocess.run(
-                    [str(M1_STABILIZE_BIN), "--track-cmd", str(tmp_slice), str(tmp_cmd), "0", "0", str(smooth_iters), "32", "32"],
-                    capture_output=True, text=True, timeout=30,
-                )
-                if r_tr.returncode != 0 or not tmp_cmd.is_file():
-                    raise RuntimeError(r_tr.stderr.strip() or f"track exit {r_tr.returncode}")
+                if stab_engine == "v2":
+                    r_v2 = subprocess.run(
+                        [
+                            str(M1_STABILIZE_BIN), "--v2-gpu", str(tmp_slice), str(tmp_stab),
+                            "0", "0", str(smooth_iters), "32", "32", "0", "4.5",
+                        ],
+                        capture_output=True, text=True, timeout=45,
+                    )
+                    if r_v2.returncode != 0 or not tmp_stab.is_file():
+                        raise RuntimeError(r_v2.stderr.strip() or f"v2-gpu exit {r_v2.returncode}")
+                    in_stab = tmp_stab
+                    stab_vf = vf_full
+                else:
+                    r_tr = subprocess.run(
+                        [str(M1_STABILIZE_BIN), "--track-cmd", str(tmp_slice), str(tmp_cmd), "0", "0", str(smooth_iters), "32", "32"],
+                        capture_output=True, text=True, timeout=30,
+                    )
+                    if r_tr.returncode != 0 or not tmp_cmd.is_file():
+                        raise RuntimeError(r_tr.stderr.strip() or f"track exit {r_tr.returncode}")
+                    cmd_esc = str(tmp_cmd).replace(":", "\\:")
+                    in_stab = tmp_slice
+                    stab_vf = f"pad=iw+64:ih+64:32:32,fillborders=left=32:right=32:top=32:bottom=32:mode=smear,sendcmd=f={cmd_esc},crop=iw-64:ih-64:32:32,{vf_full}"
 
-                cmd_esc = str(tmp_cmd).replace(":", "\\:")
-                stab_vf = f"pad=iw+64:ih+64:32:32,fillborders=left=32:right=32:top=32:bottom=32:mode=smear,sendcmd=f={cmd_esc},crop=iw-64:ih-64:32:32,{vf_full}"
                 if audio_args == ["-an"]:
                     cmd = [
                         ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
-                        "-hwaccel", "videotoolbox", "-i", str(tmp_slice),
+                        "-hwaccel", "videotoolbox", "-i", str(in_stab),
                         "-vf", stab_vf, "-c:v", "h264_videotoolbox", "-b:v", "16M", "-pix_fmt", "yuv420p",
                         "-an", "-movflags", "+faststart", str(tmp_dst),
                     ]
                 else:
                     cmd = [
                         ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
-                        "-hwaccel", "videotoolbox", "-i", str(tmp_slice),
+                        "-hwaccel", "videotoolbox", "-i", str(in_stab),
                         "-ss", f"{ts_s:.3f}", "-t", "5.0", "-i", str(src),
                         "-map", "0:v:0", "-map", "1:a:0?",
                         "-vf", stab_vf, "-c:v", "h264_videotoolbox", "-b:v", "16M", "-pix_fmt", "yuv420p",
@@ -1048,7 +1064,7 @@ class CameraController:
                 raise RuntimeError(res.stderr.strip() or f"ffmpeg exit {res.returncode}")
             tmp_dst.replace(dst)
             dt = round(time.time() - t0, 1)
-            self.add_event(f"Previa real 5s pronta ({dt}s): {out_name}")
+            self.add_event(f"Previa real 5s pronta ({dt}s · {stab_engine}): {out_name}")
             return {
                 "ok": True,
                 "preview_url": f"/previews/{urllib.parse.quote(out_name)}",
@@ -1056,13 +1072,14 @@ class CameraController:
                 "timestamp_s": round(ts_s, 2),
                 "stab_passes": stab_passes,
                 "qual_passes": qual_passes,
+                "stab_engine": stab_engine,
                 "elapsed_s": dt,
             }
         except Exception as exc:
             self.add_event(f"Erro na previa real 5s: {exc}")
             return {"ok": False, "error": str(exc)}
         finally:
-            for p_tmp in (tmp_dst, tmp_slice, tmp_cmd):
+            for p_tmp in (tmp_dst, tmp_slice, tmp_stab, tmp_cmd):
                 if p_tmp.exists():
                     p_tmp.unlink(missing_ok=True)
 
@@ -1089,6 +1106,7 @@ class CameraController:
         next_version = (versions[-1][0] + 1) if versions else 1
         is_initial = next_version == 1
         use_hybrid = M1_STABILIZE_BIN.is_file()
+        stab_engine = "v1" if str(params.get("stab_engine", "v2")).strip().lower() == "v1" else "v2"
         use_deband = bool(params.get("deband", False))
 
         vf, stab_passes, qual_passes, enforced_initial = self._build_studio_vf(
@@ -1120,7 +1138,8 @@ class CameraController:
             "status": "running",
             "progress": 0,
             "frames": 0,
-            "engine": "m1_hybrid" if use_hybrid else "cpu_ffmpeg",
+            "engine": f"m1_hybrid_{stab_engine}" if use_hybrid else "cpu_ffmpeg",
+            "stab_engine": stab_engine,
             "source_name": src.name,
             "out_name": out_name,
             "version": next_version,
@@ -1139,7 +1158,7 @@ class CameraController:
             hdr_boost = bool(params.get("gpu_hdr", True))
             t = threading.Thread(
                 target=self._run_hybrid_enhance_worker,
-                args=(job_id, ffmpeg_bin, src, dst, base_stem, next_version, vf, stab_passes, qual_passes, audio_args, hdr_boost),
+                args=(job_id, ffmpeg_bin, src, dst, base_stem, next_version, vf, stab_passes, qual_passes, audio_args, hdr_boost, stab_engine),
                 daemon=True,
             )
         else:
@@ -1150,7 +1169,7 @@ class CameraController:
             )
         t.start()
         self.add_event(
-            f"Job {job_id} ({'M1 GPU+CPU 80%' if use_hybrid else 'CPU'}) iniciado: {src.name} -> {out_name} (stab={stab_passes}x, qual={qual_passes}x)"
+            f"Job {job_id} ({f'M1 GPU+CPU 80% ({stab_engine})' if use_hybrid else 'CPU'}) iniciado: {src.name} -> {out_name} (stab={stab_passes}x, qual={qual_passes}x)"
         )
         return dict(job_info)
 
@@ -1430,6 +1449,7 @@ class CameraController:
         qual_passes: int,
         audio_args: list[str],
         hdr_boost: bool,
+        stab_engine: str = "v2",
     ) -> None:
         tmp_dst = dst.with_name(f".tmp_{dst.name}")
         work_dir = CAPTURES_DIR / f"_hybrid_{job_id}"
@@ -1475,6 +1495,7 @@ class CameraController:
                 raise RuntimeError("Nenhum segmento gerado na divisao")
             n_chunks = len(seg_paths)
             cmd_paths = [work_dir / f"cmd_{i:02d}.txt" for i in range(n_chunks)]
+            stab_paths = [work_dir / f"stab_{i:02d}.mp4" for i in range(n_chunks)]
             out_paths = [work_dir / f"out_{i:02d}.mp4" for i in range(n_chunks)]
 
             smooth_iters = max(16, min(40, stab_passes * 2)) if stab_passes > 0 else 10
@@ -1486,17 +1507,32 @@ class CameraController:
             def run_track_chunk(idx: int) -> None:
                 nonlocal done_s1
                 if stab_passes > 0:
-                    cmd = [
-                        str(M1_STABILIZE_BIN),
-                        "--track-cmd",
-                        str(seg_paths[idx]),
-                        str(cmd_paths[idx]),
-                        "0",
-                        "0",
-                        str(smooth_iters),
-                        "32",
-                        "32",
-                    ]
+                    if stab_engine == "v2":
+                        cmd = [
+                            str(M1_STABILIZE_BIN),
+                            "--v2-gpu",
+                            str(seg_paths[idx]),
+                            str(stab_paths[idx]),
+                            "0",
+                            "0",
+                            str(smooth_iters),
+                            "32",
+                            "32",
+                            "0",
+                            "4.5",
+                        ]
+                    else:
+                        cmd = [
+                            str(M1_STABILIZE_BIN),
+                            "--track-cmd",
+                            str(seg_paths[idx]),
+                            str(cmd_paths[idx]),
+                            "0",
+                            "0",
+                            str(smooth_iters),
+                            "32",
+                            "32",
+                        ]
                     self._run_managed_subprocess(job_id, cmd)
                 with s1_lock:
                     done_s1 += 1
@@ -1516,7 +1552,7 @@ class CameraController:
                 ]
                 self._run_managed_subprocess(job_id, cmd)
 
-            # Fase 1: 3x Vision ANE/GPU calculando trajetoria + CPU limpando audio em paralelo
+            # Fase 1: 3x Vision ANE/GPU (v2 Metal AutoBoost ou v1 track) + CPU audio em paralelo
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as stage1_pool:
                 fut_aud = stage1_pool.submit(run_audio_cpu)
                 with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, n_chunks)) as gpu_pool:
@@ -1531,7 +1567,11 @@ class CameraController:
 
             def run_cpu_chunk(idx: int) -> None:
                 nonlocal done_s2
-                if stab_passes > 0 and cmd_paths[idx].is_file():
+                if stab_passes > 0 and stab_engine == "v2" and stab_paths[idx].is_file():
+                    in_vid = stab_paths[idx]
+                    chunk_vf = vf_base
+                elif stab_passes > 0 and cmd_paths[idx].is_file():
+                    in_vid = seg_paths[idx]
                     cmd_esc = str(cmd_paths[idx]).replace(":", "\\:")
                     chunk_vf = (
                         "pad=iw+64:ih+64:32:32,"
@@ -1541,11 +1581,12 @@ class CameraController:
                         f"{vf_base}"
                     )
                 else:
+                    in_vid = seg_paths[idx]
                     chunk_vf = vf_base
                 cmd = [
                     ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
                     "-hwaccel", "videotoolbox",
-                    "-i", str(seg_paths[idx]),
+                    "-i", str(in_vid),
                     "-vf", chunk_vf,
                     "-c:v", "h264_videotoolbox", "-b:v", "18M",
                     "-pix_fmt", "yuv420p", "-an",
@@ -1554,6 +1595,8 @@ class CameraController:
                 self._run_managed_subprocess(job_id, cmd)
                 if is_temp_segs:
                     seg_paths[idx].unlink(missing_ok=True)
+                stab_paths[idx].unlink(missing_ok=True)
+                cmd_paths[idx].unlink(missing_ok=True)
                 with s2_lock:
                     done_s2 += 1
                     pct = min(94, 38 + int(done_s2 / n_chunks * 56))
@@ -1563,7 +1606,7 @@ class CameraController:
                         j["progress"] = pct
                         j["elapsed_s"] = round(time.time() - j["started_at"], 1)
 
-            # Fase 2: 6 workers CPU (~75-80% nucleos) + VideoToolbox 18M (codificacao unica!)
+            # Fase 2: 6 workers CPU (~75-80% nucleos) + VideoToolbox 18M
             with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, n_chunks)) as cpu_pool:
                 list(cpu_pool.map(run_cpu_chunk, range(n_chunks)))
 
