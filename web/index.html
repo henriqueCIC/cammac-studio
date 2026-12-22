@@ -1517,6 +1517,7 @@
     let useOriginalSource = false;
 
     const STUDIO_DEFAULTS = {
+      sky_recovery: 0.65,
       iso_gain: 0.00,
       contrast: 1.04,
       gamma: 0.98,
@@ -1562,6 +1563,7 @@
         qual_passes: parseInt($('sl_qual')?.value ?? 5, 10),
         gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
         lens_linear: $('chkLensLinear') ? !!$('chkLensLinear').checked : true,
+        sky_recovery: parseFloat($('sl_sky')?.value ?? STUDIO_DEFAULTS.sky_recovery),
         watermark: watermarkMode,
         iso_gain: parseFloat($('sl_iso')?.value ?? STUDIO_DEFAULTS.iso_gain),
         contrast: parseFloat($('sl_contrast')?.value ?? STUDIO_DEFAULTS.contrast),
@@ -1608,6 +1610,7 @@
         };
         setSlider('sl_stab', p.stab_passes);
         setSlider('sl_qual', p.qual_passes);
+        setSlider('sl_sky', p.sky_recovery);
         setSlider('sl_iso', p.iso_gain);
         setSlider('sl_contrast', p.contrast);
         setSlider('sl_gamma', p.gamma);
@@ -1947,6 +1950,7 @@
     };
 
     window.resetStudioSliders = () => {
+      if ($('sl_sky')) $('sl_sky').value = STUDIO_DEFAULTS.sky_recovery;
       $('sl_iso').value = STUDIO_DEFAULTS.iso_gain;
       $('sl_contrast').value = STUDIO_DEFAULTS.contrast;
       $('sl_gamma').value = STUDIO_DEFAULTS.gamma;
@@ -1959,7 +1963,7 @@
       setWatermarkMode('off');
       setAudioMode('voz_motor');
       setStabEngine('v2');
-      ['sl_iso','sl_contrast','sl_gamma','sl_saturation','sl_temp','sl_sharp','sl_denoise','sl_audio_denoise','sl_audio_gain'].forEach(id => {
+      ['sl_sky','sl_iso','sl_contrast','sl_gamma','sl_saturation','sl_temp','sl_sharp','sl_denoise','sl_audio_denoise','sl_audio_gain'].forEach(id => {
         $(id)?.dispatchEvent(new Event('input'));
       });
     };
@@ -2087,6 +2091,10 @@
               <input id="chkLensLinear" type="checkbox" checked style="accent-color:var(--accent)" />
             </label>
             <div class="slider-row">
+              <div class="slider-head"><span>☁️ Anti-Estouro Céu (Metal GPU)</span><span id="val_sky" class="val">65%</span></div>
+              <input id="sl_sky" type="range" min="0" max="1" step="0.05" value="0.65" />
+            </div>
+            <div class="slider-row">
               <div class="slider-head"><span>ISO Pós / Exposição (brilho)</span><span id="val_iso" class="val">+0.00</span></div>
               <input id="sl_iso" type="range" min="-0.35" max="0.40" step="0.01" value="0.00" />
             </div>
@@ -2157,6 +2165,7 @@
               <button class="btn sm" onclick="clearLivePreviewFilter()" title="Ver vídeo sem filtro CSS temporário">Sem CSS</button>
             </div>
             <button id="btnRunEnhance" class="btn primary" style="width:100%" onclick="runStudioEnhance()">🚀 Processar vídeo completo</button>
+            <button id="btnSkyOnly" class="btn sm accent-purple" style="width:100%" onclick="runSkyOnlyEnhance()" title="Aplica apenas recuperação Filmic + degradê celeste real na GPU sem reestabilizar nem recomprimir o áudio">☁️ Corrigir Só o Céu (rápido · ~30s)</button>
 
             <div style="border-top:1px solid var(--border);padding-top:8px">
               <div class="sub" style="margin-bottom:5px">Exportar arquivo atual (Lanczos + Denoise / Leve):</div>
@@ -2173,6 +2182,7 @@
 
       bindStudioSlider('sl_stab', 'val_stab', v => `${Math.round(v)}x`);
       bindStudioSlider('sl_qual', 'val_qual', v => `${Math.round(v)}x`);
+      bindStudioSlider('sl_sky', 'val_sky', v => `${Math.round(v * 100)}%`);
       bindStudioSlider('sl_iso', 'val_iso', v => (v >= 0 ? '+' : '') + v.toFixed(2));
       bindStudioSlider('sl_contrast', 'val_contrast', v => v.toFixed(2));
       bindStudioSlider('sl_gamma', 'val_gamma', v => v.toFixed(2));
@@ -2238,6 +2248,7 @@
         audio_gain: parseFloat($('sl_audio_gain')?.value ?? 0),
         gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
         lens_linear: $('chkLensLinear') ? !!$('chkLensLinear').checked : true,
+        sky_recovery: parseFloat($('sl_sky')?.value ?? STUDIO_DEFAULTS.sky_recovery),
         stab_engine: stabEngine,
       };
       logUI('click_preview_5s', `${payload.name}@${ts.toFixed(1)}s eng=${stabEngine}`);
@@ -2453,37 +2464,14 @@
       }
     };
 
-    window.runStudioEnhance = async () => {
-      if (!activeStudioFile) return;
-      const payload = {
-        name: activeStudioFile.name,
-        use_original: useOriginalSource,
-        watermark: watermarkMode,
-        stab_passes: parseInt($('sl_stab').value, 10),
-        qual_passes: parseInt($('sl_qual').value, 10),
-        iso_gain: parseFloat($('sl_iso').value),
-        contrast: parseFloat($('sl_contrast').value),
-        gamma: parseFloat($('sl_gamma').value),
-        saturation: parseFloat($('sl_saturation').value),
-        temp: parseFloat($('sl_temp').value),
-        sharpness: parseFloat($('sl_sharp').value),
-        denoise: parseFloat($('sl_denoise').value),
-        audio_mode: audioMode,
-        audio_denoise: parseFloat($('sl_audio_denoise')?.value ?? 12),
-        audio_gain: parseFloat($('sl_audio_gain')?.value ?? 0),
-        gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
-        lens_linear: $('chkLensLinear') ? !!$('chkLensLinear').checked : true,
-        stab_engine: stabEngine,
-      };
-      logUI('click_enhance_studio', `${payload.name} eng=${stabEngine} stab=${payload.stab_passes} qual=${payload.qual_passes} wm=${watermarkMode}`);
-
+    async function _executeEnhanceRequest(payload, progressLabel) {
       setStudioButtonsDisabled(true);
       const pbox = $('enhanceProgressBox');
       pbox.classList.add('open');
       $('btnCancelJob').disabled = false;
       $('enhanceProgressFill').style.width = '2%';
       $('enhanceProgressPct').textContent = '0%';
-      $('enhanceProgressText').textContent = `Processando (${payload.stab_passes}× estab, ${payload.qual_passes}× qual)...`;
+      $('enhanceProgressText').textContent = progressLabel;
 
       try {
         const startRes = await api('/api/files/enhance', {
@@ -2519,6 +2507,63 @@
         setStudioButtonsDisabled(false);
         pbox.classList.remove('open');
       }
+    }
+
+    window.runStudioEnhance = async () => {
+      if (!activeStudioFile) return;
+      const payload = {
+        name: activeStudioFile.name,
+        use_original: useOriginalSource,
+        watermark: watermarkMode,
+        stab_passes: parseInt($('sl_stab').value, 10),
+        qual_passes: parseInt($('sl_qual').value, 10),
+        iso_gain: parseFloat($('sl_iso').value),
+        contrast: parseFloat($('sl_contrast').value),
+        gamma: parseFloat($('sl_gamma').value),
+        saturation: parseFloat($('sl_saturation').value),
+        temp: parseFloat($('sl_temp').value),
+        sharpness: parseFloat($('sl_sharp').value),
+        denoise: parseFloat($('sl_denoise').value),
+        audio_mode: audioMode,
+        audio_denoise: parseFloat($('sl_audio_denoise')?.value ?? 12),
+        audio_gain: parseFloat($('sl_audio_gain')?.value ?? 0),
+        gpu_hdr: $('chkGpuHdr') ? !!$('chkGpuHdr').checked : true,
+        lens_linear: $('chkLensLinear') ? !!$('chkLensLinear').checked : true,
+        sky_recovery: parseFloat($('sl_sky')?.value ?? STUDIO_DEFAULTS.sky_recovery),
+        stab_engine: stabEngine,
+      };
+      logUI('click_enhance_studio', `${payload.name} eng=${stabEngine} stab=${payload.stab_passes} qual=${payload.qual_passes} wm=${watermarkMode}`);
+      await _executeEnhanceRequest(payload, `Processando (${payload.stab_passes}× estab, ${payload.qual_passes}× qual)...`);
+    };
+
+    window.runSkyOnlyEnhance = async () => {
+      if (!activeStudioFile) return;
+      const skyVal = Math.max(0.5, parseFloat($('sl_sky')?.value ?? STUDIO_DEFAULTS.sky_recovery));
+      const payload = {
+        name: activeStudioFile.name,
+        use_original: useOriginalSource,
+        watermark: watermarkMode,
+        stab_engine: 'v2',
+        stab_passes: 0,
+        qual_passes: 0,
+        sky_only: true,
+        sky_recovery: skyVal,
+        gpu_hdr: false,
+        lens_linear: false,
+        iso_gain: 0.0,
+        contrast: 1.0,
+        gamma: 1.0,
+        saturation: 1.0,
+        temp: 0.0,
+        sharpness: 0.0,
+        denoise: 0.0,
+        audio_mode: audioMode,
+        audio_denoise: parseFloat($('sl_audio_denoise')?.value ?? 12),
+        audio_gain: parseFloat($('sl_audio_gain')?.value ?? 0),
+        audio_copy: true,
+      };
+      logUI('click_sky_only', `${payload.name} sky=${skyVal.toFixed(2)}`);
+      await _executeEnhanceRequest(payload, `Corrigindo céu na GPU (${Math.round(skyVal * 100)}%)...`);
     };
 
     function closeModal() {

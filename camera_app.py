@@ -932,6 +932,8 @@ class CameraController:
             except (TypeError, ValueError):
                 return default
 
+        sky_default = 0.65 if hdr_boost else 0.0
+        sky_rec = clamp(params.get("sky_recovery"), 0.0, 1.0, sky_default)
         return {
             "iso_gain": clamp(params.get("iso_gain"), -0.35, 0.40, 0.00),
             "contrast": clamp(params.get("contrast"), 0.65, 1.70, 1.04),
@@ -942,6 +944,7 @@ class CameraController:
             "denoise": clamp(params.get("denoise"), 0.0, 8.0, 1.5),
             "qual_passes": int(qual_passes),
             "gpu_hdr": bool(hdr_boost),
+            "sky_recovery": round(sky_rec, 3),
             "lens_linear": bool(params.get("lens_linear", True)),
             "watermark": str(params.get("watermark", "off")).lower(),
             "bitrate_mbps": float(bitrate_mbps),
@@ -963,6 +966,9 @@ class CameraController:
     def _build_studio_audio_args(self, src: Path, params: dict, *, bitrate: str = "256k") -> list[str]:
         if not self._has_audio_stream(src):
             return ["-an"]
+
+        if bool(params.get("audio_copy", False)):
+            return ["-c:a", "copy"]
 
         mode = str(params.get("audio_mode", "voz_motor")).lower()
         if mode == "mute":
@@ -1051,8 +1057,10 @@ class CameraController:
             )
             vf_full = f"{vf},curves=all='0/0 0.5/0.5 0.85/0.83 1/0.97'" if (use_hybrid and hdr_boost) else vf
             cmd = None
-            if use_hybrid and stab_passes > 0:
-                smooth_iters = max(12, min(40, stab_passes * 2))
+            sky_rec_val = float(params.get("sky_recovery", 0.65 if hdr_boost else 0.0) or 0.0)
+            use_gpu_preview = use_hybrid and not use_deband and stab_engine == "v2" and (stab_passes > 0 or sky_rec_val > 0.02)
+            if use_hybrid and (stab_passes > 0 or use_gpu_preview):
+                smooth_iters = max(12, min(40, stab_passes * 2)) if stab_passes > 0 else 10
                 r_sl = subprocess.run(
                     [
                         ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
@@ -1064,13 +1072,15 @@ class CameraController:
                 if r_sl.returncode != 0 or not tmp_slice.is_file():
                     raise RuntimeError(r_sl.stderr.strip() or f"slice exit {r_sl.returncode}")
 
+                rx_arg = "40" if stab_passes > 0 else "0"
+                ry_arg = "80" if stab_passes > 0 else "0"
                 if stab_engine == "v2" and not use_deband:
                     gpu_cfg = self._build_studio_gpu_config(params, qual_passes=qual_passes, hdr_boost=hdr_boost, bitrate_mbps=16.0)
                     tmp_cfg.write_text(json.dumps(gpu_cfg), encoding="utf-8")
                     r_v2 = subprocess.run(
                         [
                             str(M1_STABILIZE_BIN), "--v2-gpu", str(tmp_slice), str(tmp_stab),
-                            "0", "0", str(smooth_iters), "40", "80", "1" if hdr_boost else "0", "4.5",
+                            "0", "0", str(smooth_iters), rx_arg, ry_arg, "1" if hdr_boost else "0", "4.5",
                             "--filters", str(tmp_cfg),
                         ],
                         capture_output=True, text=True, timeout=45,
@@ -1194,10 +1204,11 @@ class CameraController:
         stab_engine = "v1" if str(params.get("stab_engine", "v2")).strip().lower() == "v1" else "v2"
         use_deband = bool(params.get("deband", False))
 
+        sky_only = bool(params.get("sky_only", False))
         vf, stab_passes, qual_passes, enforced_initial = self._build_studio_vf(
             src,
             params,
-            enforce_initial=is_initial,
+            enforce_initial=is_initial and not sky_only,
             include_deshake=not use_hybrid,
             include_deband=use_deband,
         )
@@ -1319,7 +1330,7 @@ class CameraController:
         if not safe_name or not isinstance(preset, dict):
             return {"ok": False, "error": "Nome ou preset invalido"}
         allowed_keys = {
-            "stab_engine", "stab_passes", "qual_passes", "gpu_hdr", "lens_linear", "watermark",
+            "stab_engine", "stab_passes", "qual_passes", "gpu_hdr", "sky_recovery", "lens_linear", "watermark",
             "iso_gain", "contrast", "gamma", "saturation", "temp", "sharpness",
             "denoise", "audio_mode", "audio_denoise", "audio_gain",
             "trim_start", "trim_end", "use_original",
@@ -1764,6 +1775,7 @@ class CameraController:
                 total_dur = 5.0
 
             do_audio = audio_args != ["-an"]
+            audio_copy = audio_args == ["-c:a", "copy"]
             aud_path = work_dir / "audio.m4a"
 
             # Divide em segmentos sem reencodar (0.3s) para eliminar seek linear no AVAssetReader
@@ -1791,14 +1803,18 @@ class CameraController:
             stab_paths = [work_dir / f"stab_{i:02d}.mp4" for i in range(n_chunks)]
             out_paths = [work_dir / f"out_{i:02d}.mp4" for i in range(n_chunks)]
 
+            sky_rec_val = float((gpu_cfg or {}).get("sky_recovery", 0.0) or 0.0)
             single_pass_v2 = bool(
-                stab_engine == "v2" and stab_passes > 0 and not use_deband and gpu_cfg is not None
+                gpu_cfg is not None and not use_deband
+                and ((stab_engine == "v2" and stab_passes > 0) or (stab_passes == 0 and sky_rec_val > 0.02))
             )
             filters_json_path = work_dir / "filters.json"
             if single_pass_v2 and gpu_cfg is not None:
                 filters_json_path.write_text(json.dumps(gpu_cfg), encoding="utf-8")
 
             smooth_iters = max(16, min(40, stab_passes * 2)) if stab_passes > 0 else 10
+            rx_arg = "40" if stab_passes > 0 else "0"
+            ry_arg = "80" if stab_passes > 0 else "0"
             vf_base = f"{vf},curves=all='0/0 0.5/0.5 0.85/0.83 1/0.97'" if hdr_boost else vf
 
             done_s1 = 0
@@ -1815,8 +1831,8 @@ class CameraController:
                         "0",
                         "0",
                         str(smooth_iters),
-                        "40",
-                        "80",
+                        rx_arg,
+                        ry_arg,
                         "1" if hdr_boost else "0",
                         "4.5",
                         "--filters",
@@ -1867,7 +1883,7 @@ class CameraController:
                         j["elapsed_s"] = round(time.time() - j["started_at"], 1)
 
             def run_audio_cpu() -> None:
-                if not do_audio:
+                if not do_audio or audio_copy:
                     return
                 cmd = [
                     ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
@@ -1945,7 +1961,9 @@ class CameraController:
                 for p in out_paths:
                     fp.write(f"file '{p}'\n")
             mux_cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat_txt)]
-            if do_audio and aud_path.is_file():
+            if audio_copy:
+                mux_cmd.extend(["-i", str(src), "-map", "0:v:0", "-map", "1:a:0?"])
+            elif do_audio and aud_path.is_file():
                 mux_cmd.extend(["-i", str(aud_path), "-map", "0:v:0", "-map", "1:a:0"])
             mux_cmd.extend(["-c", "copy", "-movflags", "+faststart", str(tmp_dst)])
             self._run_managed_subprocess(job_id, mux_cmd)
